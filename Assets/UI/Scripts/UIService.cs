@@ -4,8 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using AngryKoala.Services;
 using UnityEngine;
-using UnityEngine.AddressableAssets;
-using UnityEngine.ResourceManagement.AsyncOperations;
 
 namespace AngryKoala.UI
 {
@@ -21,6 +19,8 @@ namespace AngryKoala.UI
         private readonly Dictionary<string, ScreenData> _loadedScreensByScreenKey = new(StringComparer.Ordinal);
         private readonly Dictionary<string, IUIScreen> _activeSubscreensByScreenKey = new(StringComparer.Ordinal);
 
+        private IScreenLoader _screenLoader = new AddressablesScreenLoader();
+
         private Transform _activeRoot => _screenRoot != null ? _screenRoot : _activeCanvas.transform;
 
         protected override void Awake()
@@ -32,6 +32,20 @@ namespace AngryKoala.UI
                 throw new InvalidOperationException(
                     "ActiveCanvas reference is not assigned. Assign a Canvas in the inspector.");
             }
+        }
+
+        internal void SetScreenLoader(IScreenLoader screenLoader)
+        {
+            _screenLoader = screenLoader ?? throw new ArgumentNullException(nameof(screenLoader));
+        }
+
+        internal void Configure(Canvas activeCanvas, Transform screenRoot, Transform inactiveRoot,
+            ScreenRegistry screenRegistry)
+        {
+            _activeCanvas = activeCanvas;
+            _screenRoot = screenRoot;
+            _inactiveRoot = inactiveRoot;
+            _screenRegistry = screenRegistry;
         }
 
         public Task<IUIScreen> LoadScreenAsync(string screenKey, CancellationToken cancellationToken = default)
@@ -82,32 +96,25 @@ namespace AngryKoala.UI
                 throw new KeyNotFoundException($"No Addressables address found for screen key {screenKey}.");
             }
 
-            AsyncOperationHandle<GameObject> instantiateHandle =
-                Addressables.InstantiateAsync(address, _inactiveRoot);
+            GameObject instance = null;
 
             try
             {
-                await instantiateHandle.Task;
+                instance = await _screenLoader.InstantiateAsync(address, _inactiveRoot);
 
                 if (cancellationToken.IsCancellationRequested)
                 {
-                    if (instantiateHandle.IsValid())
+                    if (instance != null)
                     {
-                        Addressables.ReleaseInstance(instantiateHandle);
+                        _screenLoader.Release(instance);
+                        instance = null;
                     }
 
                     cancellationToken.ThrowIfCancellationRequested();
                 }
 
-                GameObject instance = instantiateHandle.Result;
-
                 if (instance == null)
                 {
-                    if (instantiateHandle.IsValid())
-                    {
-                        Addressables.ReleaseInstance(instantiateHandle);
-                    }
-
                     throw new InvalidOperationException(
                         $"Failed to instantiate screen {screenKey} from address {address}.");
                 }
@@ -121,10 +128,8 @@ namespace AngryKoala.UI
 
                 if (screen == null)
                 {
-                    if (instantiateHandle.IsValid())
-                    {
-                        Addressables.ReleaseInstance(instantiateHandle);
-                    }
+                    _screenLoader.Release(instance);
+                    instance = null;
 
                     throw new InvalidOperationException(
                         $"Instantiated prefab for {screenKey} does not contain a component implementing IUIScreen.");
@@ -132,7 +137,7 @@ namespace AngryKoala.UI
 
                 screen.Initialize(screenKey);
 
-                ScreenData screenData = new ScreenData(screenKey, address, screen, instance, instantiateHandle);
+                ScreenData screenData = new ScreenData(screenKey, address, screen, instance);
                 _loadedScreensByScreenKey[screenKey] = screenData;
 
                 if (screen is TScreen typed)
@@ -151,9 +156,9 @@ namespace AngryKoala.UI
             }
             catch (Exception exception)
             {
-                if (instantiateHandle.IsValid())
+                if (instance != null)
                 {
-                    Addressables.ReleaseInstance(instantiateHandle);
+                    _screenLoader.Release(instance);
                 }
 
                 Debug.LogException(exception);
@@ -246,9 +251,9 @@ namespace AngryKoala.UI
             }
             finally
             {
-                if (screenData.Handle.IsValid())
+                if (screenData.Instance != null)
                 {
-                    Addressables.ReleaseInstance(screenData.Handle);
+                    _screenLoader.Release(screenData.Instance);
                 }
 
                 _loadedScreensByScreenKey.Remove(screenKey);
@@ -358,31 +363,25 @@ namespace AngryKoala.UI
                 throw new KeyNotFoundException($"No Addressables address found for screen key {screenKey}.");
             }
 
-            AsyncOperationHandle<GameObject> instantiateHandle = Addressables.InstantiateAsync(address, _inactiveRoot);
+            GameObject instance = null;
 
             try
             {
-                await instantiateHandle.Task;
+                instance = await _screenLoader.InstantiateAsync(address, _inactiveRoot);
 
                 if (cancellationToken.IsCancellationRequested)
                 {
-                    if (instantiateHandle.IsValid())
+                    if (instance != null)
                     {
-                        Addressables.ReleaseInstance(instantiateHandle);
+                        _screenLoader.Release(instance);
+                        instance = null;
                     }
 
                     cancellationToken.ThrowIfCancellationRequested();
                 }
 
-                GameObject instance = instantiateHandle.Result;
-
                 if (instance == null)
                 {
-                    if (instantiateHandle.IsValid())
-                    {
-                        Addressables.ReleaseInstance(instantiateHandle);
-                    }
-
                     throw new InvalidOperationException(
                         $"Failed to instantiate screen {screenKey} from address {address}.");
                 }
@@ -391,10 +390,8 @@ namespace AngryKoala.UI
 
                 if (foundScreen == null)
                 {
-                    if (instantiateHandle.IsValid())
-                    {
-                        Addressables.ReleaseInstance(instantiateHandle);
-                    }
+                    _screenLoader.Release(instance);
+                    instance = null;
 
                     throw new InvalidOperationException(
                         $"Instantiated prefab for {screenKey} does not contain a component implementing IUIScreen.");
@@ -402,7 +399,7 @@ namespace AngryKoala.UI
 
                 foundScreen.Initialize(screenKey);
 
-                ScreenData screenData = new ScreenData(screenKey, address, foundScreen, instance, instantiateHandle);
+                ScreenData screenData = new ScreenData(screenKey, address, foundScreen, instance);
                 _loadedScreensByScreenKey[screenKey] = screenData;
 
                 instance.transform.SetParent(_activeRoot, false);
@@ -424,9 +421,9 @@ namespace AngryKoala.UI
             }
             catch (Exception exception)
             {
-                if (instantiateHandle.IsValid())
+                if (instance != null)
                 {
-                    Addressables.ReleaseInstance(instantiateHandle);
+                    _screenLoader.Release(instance);
                 }
 
                 Debug.LogException(exception);
@@ -548,9 +545,9 @@ namespace AngryKoala.UI
                 {
                     try
                     {
-                        if (loadedScreenData.Instance != null && loadedScreenData.Handle.IsValid())
+                        if (loadedScreenData.Instance != null)
                         {
-                            Addressables.ReleaseInstance(loadedScreenData.Handle);
+                            _screenLoader.Release(loadedScreenData.Instance);
                         }
                     }
                     catch (Exception exception)
@@ -700,9 +697,9 @@ namespace AngryKoala.UI
 
                 try
                 {
-                    if (screenData.Handle.IsValid())
+                    if (screenData.Instance != null)
                     {
-                        Addressables.ReleaseInstance(screenData.Handle);
+                        _screenLoader.Release(screenData.Instance);
                     }
                 }
                 catch (Exception exception)

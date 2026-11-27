@@ -1,0 +1,23 @@
+{
+    "name": "AngryKoala.UI.Tests.Runtime",
+    "rootNamespace": "AngryKoala.UI.Tests",
+    "references": [
+        "AngryKoala.UI",
+        "AngryKoala.Services",
+        "UnityEngine.UI",
+        "UnityEngine.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

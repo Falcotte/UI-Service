@@ -28,6 +28,11 @@ namespace AngryKoala.UI
             ScreenKey = screenKey;
         }
 
+        internal void SetSubscreenRoot(RectTransform subscreenRoot)
+        {
+            _subscreenRoot = subscreenRoot;
+        }
+
         public GameObject GetGameObject()
         {
             return gameObject;

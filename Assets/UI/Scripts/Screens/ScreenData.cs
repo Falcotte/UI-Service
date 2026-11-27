@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.ResourceManagement.AsyncOperations;
 
 namespace AngryKoala.UI
 {
@@ -9,15 +8,13 @@ namespace AngryKoala.UI
         public string Address { get; }
         public IUIScreen Screen { get; }
         public GameObject Instance { get; }
-        public AsyncOperationHandle<GameObject> Handle { get; }
 
-        public ScreenData(string key, string address, IUIScreen screen, GameObject instance, AsyncOperationHandle<GameObject> handle)
+        public ScreenData(string key, string address, IUIScreen screen, GameObject instance)
         {
             Key = key;
             Address = address;
             Screen = screen;
             Instance = instance;
-            Handle = handle;
         }
     }
 }

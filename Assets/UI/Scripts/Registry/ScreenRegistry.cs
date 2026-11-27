@@ -61,6 +61,12 @@ namespace AngryKoala.UI
             }
         }
 
+        internal void SetRegistrations(IReadOnlyList<ScreenRegistration> registrations)
+        {
+            _registrations = new List<ScreenRegistration>(registrations);
+            BuildRegistry();
+        }
+
         public IReadOnlyList<ScreenRegistration> GetRegistrations()
         {
             return _registrations;
