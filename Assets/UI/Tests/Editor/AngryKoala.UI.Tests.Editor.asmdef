@@ -4,6 +4,8 @@
     "references": [
         "AngryKoala.UI",
         "AngryKoala.Services",
+        "AngryKoala.UI.Editor",
+        "UnityEngine.UI",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

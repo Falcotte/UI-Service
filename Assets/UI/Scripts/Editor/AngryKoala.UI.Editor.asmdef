@@ -4,7 +4,10 @@
     "references": [
         "AngryKoala.UI",
         "AngryKoala.Services",
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "UnityEditor.UI",
+        "Unity.Addressables",
+        "Unity.Addressables.Editor"
     ],
     "includePlatforms": [
         "Editor"
