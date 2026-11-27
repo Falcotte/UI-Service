@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace AngryKoala.UI
 {
-    [CreateAssetMenu(fileName = "ScreenRegistry", menuName = "AngryKoala/UI/Screen Registry")]
+    [CreateAssetMenu(fileName = "ScreenRegistry", menuName = "Angry Koala/UI/Screen Registry")]
     public sealed class ScreenRegistry : ScriptableObject
     {
         [SerializeField] private List<ScreenRegistration> _registrations = new();

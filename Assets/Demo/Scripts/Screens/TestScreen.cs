@@ -2,11 +2,10 @@ using System;
 using AngryKoala.Services;
 using AngryKoala.UI;
 using UnityEngine;
-using Screen = AngryKoala.UI.Screen;
 
-public class TestScreen : Screen
+public class TestScreen : UIScreen
 {
-    [SerializeField] private Button _closeButton;
+    [SerializeField] private UIButton _closeButton;
     
     private IUIService _uiService;
     

@@ -5,7 +5,7 @@ using UnityEngine.EventSystems;
 
 namespace AngryKoala.UI
 {
-    public class Button : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerEnterHandler,
+    public class UIButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerEnterHandler,
         IPointerExitHandler
     {
         [SerializeField] private Transform _buttonVisual;

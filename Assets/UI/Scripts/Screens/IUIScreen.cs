@@ -5,16 +5,16 @@ using UnityEngine;
 
 namespace AngryKoala.UI
 {
-    public interface IScreen
+    public interface IUIScreen
     {
         string ScreenKey { get; }
 
         bool IsVisible { get; }
 
-        event Action<IScreen> BeforeScreenShow;
-        event Action<IScreen> AfterScreenShow;
-        event Action<IScreen> BeforeScreenHide;
-        event Action<IScreen> AfterScreenHide;
+        event Action<IUIScreen> BeforeScreenShow;
+        event Action<IUIScreen> AfterScreenShow;
+        event Action<IUIScreen> BeforeScreenHide;
+        event Action<IUIScreen> AfterScreenHide;
 
         void Initialize(string screenKey);
 

@@ -2,12 +2,11 @@ using System;
 using AngryKoala.Services;
 using AngryKoala.UI;
 using UnityEngine;
-using Screen = AngryKoala.UI.Screen;
 
-public class MainScreen : Screen
+public class MainScreen : UIScreen
 {
-    [SerializeField] private Button _openTestScreenButton;
-    [SerializeField] private Button _openTestScreenWithSubscreenButton;
+    [SerializeField] private UIButton _openTestScreenButton;
+    [SerializeField] private UIButton _openTestScreenWithSubscreenButton;
 
     private IUIService _uiService;
 

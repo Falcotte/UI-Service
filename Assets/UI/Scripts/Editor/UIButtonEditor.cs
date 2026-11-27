@@ -3,10 +3,10 @@ using UnityEngine;
 
 namespace AngryKoala.UI
 {
-    [CustomEditor(typeof(Button))]
-    public class ButtonEditor : Editor
+    [CustomEditor(typeof(UIButton))]
+    public class UIButtonEditor : Editor
     {
-        private Button _button;
+        private UIButton _button;
 
         private SerializedProperty _buttonVisualProperty;
 
@@ -33,7 +33,7 @@ namespace AngryKoala.UI
 
         private void OnEnable()
         {
-            _button = (Button)target;
+            _button = (UIButton)target;
 
             SetSerializedProperties();
         }

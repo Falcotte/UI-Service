@@ -6,27 +6,27 @@ namespace AngryKoala.UI
 {
     public interface IUIService : IService
     {
-        Task<IScreen> LoadScreenAsync(string screenKey, CancellationToken cancellationToken = default);
+        Task<IUIScreen> LoadScreenAsync(string screenKey, CancellationToken cancellationToken = default);
 
         Task<TScreen> LoadScreenAsync<TScreen>(string screenKey, CancellationToken cancellationToken = default)
-            where TScreen : class, IScreen;
+            where TScreen : class, IUIScreen;
 
         Task UnloadScreenAsync(string screenKey, CancellationToken cancellationToken = default);
 
         Task<TScreen> GetScreenAsync<TScreen>(string screenKey, CancellationToken cancellationToken = default)
-            where TScreen : class, IScreen;
+            where TScreen : class, IUIScreen;
 
-        Task<IScreen> ShowScreenAsync(string screenKey, TransitionStyle transitionStyle = TransitionStyle.Animated,
+        Task<IUIScreen> ShowScreenAsync(string screenKey, TransitionStyle transitionStyle = TransitionStyle.Animated,
             CancellationToken cancellationToken = default);
 
         Task<TScreen> ShowScreenAsync<TScreen>(string screenKey,
             TransitionStyle transitionStyle = TransitionStyle.Animated, CancellationToken cancellationToken = default)
-            where TScreen : class, IScreen;
+            where TScreen : class, IUIScreen;
 
         Task HideScreenAsync(string screenKey, ScreenHideBehaviour hideBehaviour = ScreenHideBehaviour.Deactivate,
             TransitionStyle transitionStyle = TransitionStyle.Animated, CancellationToken cancellationToken = default);
 
-        Task<IScreen> ShowSubscreenAsync(string screenKey, string subscreenScreenKey,
+        Task<IUIScreen> ShowSubscreenAsync(string screenKey, string subscreenScreenKey,
             TransitionStyle transitionStyle = TransitionStyle.Animated, CancellationToken cancellationToken = default);
 
         Task HideSubscreenAsync(string screenKey, ScreenHideBehaviour hideBehaviour = ScreenHideBehaviour.Deactivate,

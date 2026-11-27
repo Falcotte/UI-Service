@@ -19,7 +19,7 @@ namespace AngryKoala.UI
         [SerializeField] private ScreenRegistry _screenRegistry;
 
         private readonly Dictionary<string, ScreenData> _loadedScreensByScreenKey = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, IScreen> _activeSubscreensByScreenKey = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, IUIScreen> _activeSubscreensByScreenKey = new(StringComparer.Ordinal);
 
         private Transform _activeRoot => _screenRoot != null ? _screenRoot : _activeCanvas.transform;
 
@@ -34,13 +34,13 @@ namespace AngryKoala.UI
             }
         }
 
-        public Task<IScreen> LoadScreenAsync(string screenKey, CancellationToken cancellationToken = default)
+        public Task<IUIScreen> LoadScreenAsync(string screenKey, CancellationToken cancellationToken = default)
         {
-            return LoadScreenAsync<IScreen>(screenKey, cancellationToken);
+            return LoadScreenAsync<IUIScreen>(screenKey, cancellationToken);
         }
 
         public async Task<TScreen> LoadScreenAsync<TScreen>(string screenKey,
-            CancellationToken cancellationToken = default) where TScreen : class, IScreen
+            CancellationToken cancellationToken = default) where TScreen : class, IUIScreen
         {
             if (string.IsNullOrWhiteSpace(screenKey))
             {
@@ -117,7 +117,7 @@ namespace AngryKoala.UI
                     instance.SetActive(false);
                 }
 
-                IScreen screen = instance.GetComponentInChildren<IScreen>(true);
+                IUIScreen screen = instance.GetComponentInChildren<IUIScreen>(true);
 
                 if (screen == null)
                 {
@@ -127,7 +127,7 @@ namespace AngryKoala.UI
                     }
 
                     throw new InvalidOperationException(
-                        $"Instantiated prefab for {screenKey} does not contain a component implementing IScreen.");
+                        $"Instantiated prefab for {screenKey} does not contain a component implementing IUIScreen.");
                 }
 
                 screen.Initialize(screenKey);
@@ -172,9 +172,9 @@ namespace AngryKoala.UI
             {
                 string screenKeyToClear = null;
 
-                foreach (KeyValuePair<string, IScreen> keyValuePair in _activeSubscreensByScreenKey)
+                foreach (KeyValuePair<string, IUIScreen> keyValuePair in _activeSubscreensByScreenKey)
                 {
-                    IScreen trackedSubscreen = keyValuePair.Value;
+                    IUIScreen trackedSubscreen = keyValuePair.Value;
 
                     if (trackedSubscreen != null &&
                         string.Equals(trackedSubscreen.ScreenKey, screenKey, StringComparison.Ordinal))
@@ -192,7 +192,7 @@ namespace AngryKoala.UI
                 return;
             }
 
-            if (_activeSubscreensByScreenKey.TryGetValue(screenKey, out IScreen activeSubscreen) &&
+            if (_activeSubscreensByScreenKey.TryGetValue(screenKey, out IUIScreen activeSubscreen) &&
                 activeSubscreen != null)
             {
                 _activeSubscreensByScreenKey.Remove(screenKey);
@@ -217,9 +217,9 @@ namespace AngryKoala.UI
             {
                 string screenKeyToClear = null;
 
-                foreach (KeyValuePair<string, IScreen> keyValuePair in _activeSubscreensByScreenKey)
+                foreach (KeyValuePair<string, IUIScreen> keyValuePair in _activeSubscreensByScreenKey)
                 {
-                    IScreen trackedSubscreen = keyValuePair.Value;
+                    IUIScreen trackedSubscreen = keyValuePair.Value;
 
                     if (trackedSubscreen != null &&
                         string.Equals(trackedSubscreen.ScreenKey, screenKey, StringComparison.Ordinal))
@@ -256,7 +256,7 @@ namespace AngryKoala.UI
         }
 
         public async Task<TScreen> GetScreenAsync<TScreen>(string screenKey,
-            CancellationToken cancellationToken = default) where TScreen : class, IScreen
+            CancellationToken cancellationToken = default) where TScreen : class, IUIScreen
         {
             if (string.IsNullOrWhiteSpace(screenKey))
             {
@@ -284,7 +284,7 @@ namespace AngryKoala.UI
                     $"Loaded screen {screenKey} does not contain a component of type {typeof(TScreen).Name}.");
             }
 
-            IScreen screen = await LoadScreenAsync(screenKey, cancellationToken);
+            IUIScreen screen = await LoadScreenAsync(screenKey, cancellationToken);
 
             if (screen is TScreen typed)
             {
@@ -306,15 +306,15 @@ namespace AngryKoala.UI
                 $"Loaded screen {screenKey} does not contain a component of type {typeof(TScreen).Name}.");
         }
 
-        public Task<IScreen> ShowScreenAsync(string screenKey,
+        public Task<IUIScreen> ShowScreenAsync(string screenKey,
             TransitionStyle transitionStyle = TransitionStyle.Animated, CancellationToken cancellationToken = default)
         {
-            return ShowScreenAsync<IScreen>(screenKey, transitionStyle, cancellationToken);
+            return ShowScreenAsync<IUIScreen>(screenKey, transitionStyle, cancellationToken);
         }
 
         public async Task<TScreen> ShowScreenAsync<TScreen>(string screenKey,
             TransitionStyle transitionStyle = TransitionStyle.Animated, CancellationToken cancellationToken = default)
-            where TScreen : class, IScreen
+            where TScreen : class, IUIScreen
         {
             if (string.IsNullOrWhiteSpace(screenKey))
             {
@@ -387,7 +387,7 @@ namespace AngryKoala.UI
                         $"Failed to instantiate screen {screenKey} from address {address}.");
                 }
 
-                IScreen foundScreen = instance.GetComponentInChildren<IScreen>(true);
+                IUIScreen foundScreen = instance.GetComponentInChildren<IUIScreen>(true);
 
                 if (foundScreen == null)
                 {
@@ -397,7 +397,7 @@ namespace AngryKoala.UI
                     }
 
                     throw new InvalidOperationException(
-                        $"Instantiated prefab for {screenKey} does not contain a component implementing IScreen.");
+                        $"Instantiated prefab for {screenKey} does not contain a component implementing IUIScreen.");
                 }
 
                 foundScreen.Initialize(screenKey);
@@ -448,9 +448,9 @@ namespace AngryKoala.UI
             {
                 string screenKeyToClear = null;
 
-                foreach (KeyValuePair<string, IScreen> keyValuePair in _activeSubscreensByScreenKey)
+                foreach (KeyValuePair<string, IUIScreen> keyValuePair in _activeSubscreensByScreenKey)
                 {
-                    IScreen trackedSubscreen = keyValuePair.Value;
+                    IUIScreen trackedSubscreen = keyValuePair.Value;
 
                     if (trackedSubscreen != null &&
                         string.Equals(trackedSubscreen.ScreenKey, screenKey, StringComparison.Ordinal))
@@ -468,7 +468,7 @@ namespace AngryKoala.UI
                 return;
             }
 
-            if (_activeSubscreensByScreenKey.TryGetValue(screenKey, out IScreen activeSubscreen) &&
+            if (_activeSubscreensByScreenKey.TryGetValue(screenKey, out IUIScreen activeSubscreen) &&
                 activeSubscreen != null)
             {
                 _activeSubscreensByScreenKey.Remove(screenKey);
@@ -493,9 +493,9 @@ namespace AngryKoala.UI
             {
                 string screenKeyToClear = null;
 
-                foreach (KeyValuePair<string, IScreen> keyValuePair in _activeSubscreensByScreenKey)
+                foreach (KeyValuePair<string, IUIScreen> keyValuePair in _activeSubscreensByScreenKey)
                 {
-                    IScreen trackedSubscreen = keyValuePair.Value;
+                    IUIScreen trackedSubscreen = keyValuePair.Value;
 
                     if (trackedSubscreen != null &&
                         string.Equals(trackedSubscreen.ScreenKey, screenKey, StringComparison.Ordinal))
@@ -564,7 +564,7 @@ namespace AngryKoala.UI
             }
         }
 
-        public async Task<IScreen> ShowSubscreenAsync(string screenKey, string subscreenScreenKey,
+        public async Task<IUIScreen> ShowSubscreenAsync(string screenKey, string subscreenScreenKey,
             TransitionStyle transitionStyle = TransitionStyle.Animated,
             CancellationToken cancellationToken = default)
         {
@@ -585,7 +585,7 @@ namespace AngryKoala.UI
                     $"Call ShowScreenAsync or LoadScreenAsync for screen {screenKey} first.");
             }
 
-            IScreen screen = loadedScreenData.Screen;
+            IUIScreen screen = loadedScreenData.Screen;
 
             if (!screen.IsVisible)
             {
@@ -594,10 +594,10 @@ namespace AngryKoala.UI
                     $"Call ShowScreenAsync for screen {screenKey} first.");
             }
 
-            if (screen is not Screen typedScreen)
+            if (screen is not UIScreen typedScreen)
             {
                 throw new InvalidOperationException(
-                    $"Screen {screenKey} must inherit from Screen to support subscreens.");
+                    $"Screen {screenKey} must inherit from UIScreen to support subscreens.");
             }
 
             Transform subscreenRoot = typedScreen.SubscreenRoot;
@@ -611,7 +611,7 @@ namespace AngryKoala.UI
             GameObject subscreenGameObject;
             Transform subscreenTransform;
 
-            if (_activeSubscreensByScreenKey.TryGetValue(subscreenScreenKey, out IScreen activeSubscreen) &&
+            if (_activeSubscreensByScreenKey.TryGetValue(subscreenScreenKey, out IUIScreen activeSubscreen) &&
                 activeSubscreen != null)
             {
                 if (string.Equals(activeSubscreen.ScreenKey, subscreenScreenKey, StringComparison.Ordinal))
@@ -638,7 +638,7 @@ namespace AngryKoala.UI
                 }
             }
 
-            IScreen subscreen = await LoadScreenAsync(subscreenScreenKey, cancellationToken);
+            IUIScreen subscreen = await LoadScreenAsync(subscreenScreenKey, cancellationToken);
 
             subscreenGameObject = subscreen.GetGameObject();
             if (subscreenGameObject == null)
@@ -667,7 +667,7 @@ namespace AngryKoala.UI
                 throw new ArgumentException("Screen key cannot be null or whitespace.", nameof(screenKey));
             }
 
-            if (!_activeSubscreensByScreenKey.TryGetValue(screenKey, out IScreen activeSubscreen) ||
+            if (!_activeSubscreensByScreenKey.TryGetValue(screenKey, out IUIScreen activeSubscreen) ||
                 activeSubscreen == null)
             {
                 return;

@@ -2,7 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using DG.Tweening;
 
-namespace AngryKoala.Extensions
+namespace AngryKoala.UI
 {
     public static class DOTweenExtensions
     {

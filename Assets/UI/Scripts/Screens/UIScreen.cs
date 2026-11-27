@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace AngryKoala.UI
 {
-    public abstract class Screen : UIContainer, IScreen
+    public abstract class UIScreen : UIContainer, IUIScreen
     {
         public string ScreenKey { get; private set; }
 
@@ -13,10 +13,10 @@ namespace AngryKoala.UI
 
         public Transform SubscreenRoot => _subscreenRoot;
 
-        public event Action<IScreen> BeforeScreenShow;
-        public event Action<IScreen> AfterScreenShow;
-        public event Action<IScreen> BeforeScreenHide;
-        public event Action<IScreen> AfterScreenHide;
+        public event Action<IUIScreen> BeforeScreenShow;
+        public event Action<IUIScreen> AfterScreenShow;
+        public event Action<IUIScreen> BeforeScreenHide;
+        public event Action<IUIScreen> AfterScreenHide;
 
         public void Initialize(string screenKey)
         {
@@ -55,7 +55,7 @@ namespace AngryKoala.UI
 
         #region Utility
 
-        private void InvokeCallback(Action<IScreen> callback)
+        private void InvokeCallback(Action<IUIScreen> callback)
         {
             if (callback == null)
             {

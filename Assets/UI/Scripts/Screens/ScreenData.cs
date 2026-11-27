@@ -7,11 +7,11 @@ namespace AngryKoala.UI
     {
         public string Key { get; }
         public string Address { get; }
-        public IScreen Screen { get; }
+        public IUIScreen Screen { get; }
         public GameObject Instance { get; }
         public AsyncOperationHandle<GameObject> Handle { get; }
 
-        public ScreenData(string key, string address, IScreen screen, GameObject instance, AsyncOperationHandle<GameObject> handle)
+        public ScreenData(string key, string address, IUIScreen screen, GameObject instance, AsyncOperationHandle<GameObject> handle)
         {
             Key = key;
             Address = address;
