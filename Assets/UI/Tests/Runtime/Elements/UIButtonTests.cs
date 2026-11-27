@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using DG.Tweening;
@@ -10,15 +11,6 @@ namespace AngryKoala.UI.Tests
 {
     public sealed class UIButtonTests
     {
-        private const float _tolerance = 0.001f;
-        private const float _animationDuration = 0.05f;
-        private const float _animationWait = 0.15f;
-
-        private static readonly Vector3 _restPosition = new(1f, 2f, 3f);
-        private static readonly Vector3 _restScale = new(1f, 1f, 1f);
-        private static readonly Vector3 _pressMoveBy = new(0f, -10f, 0f);
-        private static readonly Vector3 _pressScaleBy = new(-0.1f, -0.1f, 0f);
-
         private readonly List<GameObject> _objects = new();
 
         private Transform _visual;
@@ -26,6 +18,15 @@ namespace AngryKoala.UI.Tests
         private int _downCount;
         private int _upCount;
         private int _clickCount;
+
+        private static readonly Vector3 _restPosition = new(1f, 2f, 3f);
+        private static readonly Vector3 _restScale = new(1f, 1f, 1f);
+        private static readonly Vector3 _pressMoveBy = new(0f, -10f, 0f);
+        private static readonly Vector3 _pressScaleBy = new(-0.1f, -0.1f, 0f);
+
+        private const float _tolerance = 0.001f;
+        private const float _animationDuration = 0.05f;
+        private const float _animationWait = 0.15f;
 
         [UnityTearDown]
         public IEnumerator TearDown()
@@ -37,7 +38,7 @@ namespace AngryKoala.UI.Tests
             {
                 if (gameObject != null)
                 {
-                    Object.DestroyImmediate(gameObject);
+                    UnityEngine.Object.DestroyImmediate(gameObject);
                 }
             }
 
@@ -122,6 +123,34 @@ namespace AngryKoala.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator Press_OtherPointerEntersAndExits_IsIgnored()
+        {
+            var button = CreateButton();
+            yield return Activate(button);
+
+            button.OnPointerDown(Pointer(pointerId: 0));
+            button.OnPointerExit(Pointer(pointerId: 1));
+            button.OnPointerEnter(Pointer(pointerId: 1));
+            button.OnPointerUp(Pointer(pointerId: 0));
+
+            Assert.AreEqual(1, _clickCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Press_SamePointerPressesAgainAfterALostUp_StartsAFreshPress()
+        {
+            var button = CreateButton();
+            yield return Activate(button);
+
+            button.OnPointerDown(Pointer(pointerId: 0));
+            button.OnPointerDown(Pointer(pointerId: 0));
+            button.OnPointerUp(Pointer(pointerId: 0));
+
+            Assert.AreEqual(2, _downCount);
+            Assert.AreEqual(1, _clickCount);
+        }
+
+        [UnityTest]
         public IEnumerator Click_WhileDisabled_IsIgnored()
         {
             var button = CreateButton();
@@ -154,6 +183,29 @@ namespace AngryKoala.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator EnableAndDisable_BeforeAwake_AreRespectedAfterActivation()
+        {
+            var button = CreateButton();
+
+            button.DisableButton();
+
+            yield return Activate(button);
+
+            Assert.IsFalse(button.IsClickable);
+
+            Click(button);
+
+            Assert.AreEqual(0, _downCount);
+            Assert.AreEqual(0, _clickCount);
+
+            button.EnableButton();
+
+            Click(button);
+
+            Assert.AreEqual(1, _clickCount);
+        }
+
+        [UnityTest]
         public IEnumerator DisableAfterClick_BlocksTheSecondClick()
         {
             var button = CreateButton(disableAfterClick: true);
@@ -167,6 +219,40 @@ namespace AngryKoala.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator Click_ListenerOfPointerUpDisablesTheButton_RaisesNoClick()
+        {
+            var button = CreateButton();
+            yield return Activate(button);
+
+            button.OnPointerUpEvent.AddListener(button.DisableButton);
+
+            button.OnPointerDown(Pointer());
+            button.OnPointerUp(Pointer());
+
+            Assert.AreEqual(1, _upCount);
+            Assert.AreEqual(0, _clickCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Click_ListenerDeactivatesTheButton_StartsNoCooldown()
+        {
+            var button = CreateButton(allowMultipleClicks: false);
+            yield return Activate(button);
+
+            button.OnClickEvent.AddListener(() => button.gameObject.SetActive(false));
+
+            Click(button);
+
+            button.gameObject.SetActive(true);
+
+            Assert.IsTrue(button.IsClickable);
+
+            Click(button);
+
+            Assert.AreEqual(2, _clickCount);
+        }
+
+        [UnityTest]
         public IEnumerator Cooldown_BlocksClicksUntilTheDurationPasses()
         {
             var button = CreateButton(allowMultipleClicks: false);
@@ -177,7 +263,7 @@ namespace AngryKoala.UI.Tests
 
             Assert.AreEqual(1, _clickCount);
 
-            yield return new WaitForSecondsRealtime(0.2f);
+            yield return WaitUntil(() => button.IsClickable);
 
             Click(button);
 
@@ -197,7 +283,7 @@ namespace AngryKoala.UI.Tests
 
             Assert.AreEqual(1, _clickCount);
 
-            yield return new WaitForSecondsRealtime(0.2f);
+            yield return WaitUntil(() => button.IsClickable);
 
             Click(button);
 
@@ -220,6 +306,24 @@ namespace AngryKoala.UI.Tests
             Click(button);
 
             Assert.AreEqual(2, _clickCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Click_DuringACooldown_PressIsIgnored()
+        {
+            var button = CreateButton(allowMultipleClicks: false, disableDuration: 5f);
+            yield return Activate(button);
+
+            Click(button);
+
+            yield return WaitUntil(() => IsAt(_restPosition, _visual.localPosition));
+
+            button.OnPointerDown(Pointer());
+
+            yield return new WaitForSecondsRealtime(_animationWait);
+
+            Assert.AreEqual(1, _downCount);
+            AssertVector(_restPosition, _visual.localPosition);
         }
 
         [UnityTest]
@@ -261,7 +365,21 @@ namespace AngryKoala.UI.Tests
 
             button.OnPointerDown(Pointer());
 
-            yield return new WaitForSecondsRealtime(_animationWait);
+            yield return WaitUntil(() => IsAt(_restPosition + _pressMoveBy, _visual.localPosition));
+
+            AssertVector(_restPosition + _pressMoveBy, _visual.localPosition);
+            AssertVector(_restScale + _pressScaleBy, _visual.localScale);
+        }
+
+        [UnityTest]
+        public IEnumerator Press_ZeroDuration_ReachesThePressedPose()
+        {
+            var button = CreateButton(pressDuration: 0f);
+            yield return Activate(button);
+
+            button.OnPointerDown(Pointer());
+
+            yield return WaitUntil(() => IsAt(_restPosition + _pressMoveBy, _visual.localPosition));
 
             AssertVector(_restPosition + _pressMoveBy, _visual.localPosition);
             AssertVector(_restScale + _pressScaleBy, _visual.localScale);
@@ -277,7 +395,7 @@ namespace AngryKoala.UI.Tests
 
             button.OnPointerDown(Pointer());
 
-            yield return new WaitForSecondsRealtime(_animationWait);
+            yield return WaitUntil(() => IsAt(_restPosition + _pressMoveBy, _visual.localPosition));
 
             AssertVector(_restPosition + _pressMoveBy, _visual.localPosition);
         }
@@ -290,11 +408,31 @@ namespace AngryKoala.UI.Tests
 
             button.OnPointerDown(Pointer());
 
-            yield return new WaitForSecondsRealtime(_animationWait);
+            yield return WaitUntil(() => IsAt(_restPosition + _pressMoveBy, _visual.localPosition));
 
             button.OnPointerUp(Pointer());
 
-            yield return new WaitForSecondsRealtime(_animationWait);
+            yield return WaitUntil(() => IsAt(_restPosition, _visual.localPosition));
+
+            AssertVector(_restPosition, _visual.localPosition);
+            AssertVector(_restScale, _visual.localScale);
+        }
+
+        [UnityTest]
+        public IEnumerator Release_TimeScaleZero_ReturnsToTheRestPose()
+        {
+            var button = CreateButton();
+            yield return Activate(button);
+
+            Time.timeScale = 0f;
+
+            button.OnPointerDown(Pointer());
+
+            yield return WaitUntil(() => IsAt(_restPosition + _pressMoveBy, _visual.localPosition));
+
+            button.OnPointerUp(Pointer());
+
+            yield return WaitUntil(() => IsAt(_restPosition, _visual.localPosition));
 
             AssertVector(_restPosition, _visual.localPosition);
             AssertVector(_restScale, _visual.localScale);
@@ -308,12 +446,11 @@ namespace AngryKoala.UI.Tests
             yield return Activate(button);
 
             var initialLocalRotation = _visual.localRotation;
+            var expected = initialLocalRotation * Quaternion.Euler(rotateBy);
 
             button.OnPointerDown(Pointer());
 
-            yield return new WaitForSecondsRealtime(_animationWait);
-
-            var expected = initialLocalRotation * Quaternion.Euler(rotateBy);
+            yield return WaitUntil(() => Quaternion.Angle(expected, _visual.localRotation) < 0.5f);
 
             Assert.Less(Quaternion.Angle(expected, _visual.localRotation), 0.5f);
         }
@@ -329,13 +466,13 @@ namespace AngryKoala.UI.Tests
 
             button.OnPointerDown(Pointer());
 
-            yield return new WaitForSecondsRealtime(_animationWait);
+            yield return WaitUntil(() => IsAt(_restPosition + _pressMoveBy, _visual.localPosition));
 
             Assert.IsTrue(foreignTween.IsActive());
         }
 
         [UnityTest]
-        public IEnumerator Awake_NoVisualAssigned_UsesItsOwnTransform()
+        public IEnumerator Press_NoVisualAssigned_MovesTheButtonsOwnTransform()
         {
             var button = CreateButton(withVisual: false);
             yield return Activate(button);
@@ -344,7 +481,7 @@ namespace AngryKoala.UI.Tests
 
             button.OnPointerDown(Pointer());
 
-            yield return new WaitForSecondsRealtime(_animationWait);
+            yield return WaitUntil(() => IsAt(restPosition + _pressMoveBy, button.transform.localPosition));
 
             AssertVector(restPosition + _pressMoveBy, button.transform.localPosition);
         }
@@ -357,11 +494,11 @@ namespace AngryKoala.UI.Tests
 
             button.OnPointerDown(Pointer());
 
-            yield return new WaitForSecondsRealtime(_animationWait);
+            yield return WaitUntil(() => IsAt(_restPosition + _pressMoveBy, _visual.localPosition));
 
             button.DisableButton();
 
-            yield return new WaitForSecondsRealtime(_animationWait);
+            yield return WaitUntil(() => IsAt(_restPosition, _visual.localPosition));
 
             AssertVector(_restPosition, _visual.localPosition);
             AssertVector(_restScale, _visual.localScale);
@@ -384,7 +521,7 @@ namespace AngryKoala.UI.Tests
 
             button.OnPointerDown(Pointer());
 
-            yield return new WaitForSecondsRealtime(_animationWait);
+            yield return WaitUntil(() => IsAt(_restPosition + _pressMoveBy, _visual.localPosition));
 
             button.gameObject.SetActive(false);
             button.gameObject.SetActive(true);
@@ -397,6 +534,23 @@ namespace AngryKoala.UI.Tests
             Click(button);
 
             Assert.AreEqual(1, _clickCount);
+            Assert.AreEqual(2, _downCount);
+            Assert.AreEqual(1, _upCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Reactivate_VisualMovedWhileIdle_KeepsItsPosition()
+        {
+            var button = CreateButton();
+            yield return Activate(button);
+
+            var movedPosition = new Vector3(5f, 6f, 7f);
+            _visual.localPosition = movedPosition;
+
+            button.gameObject.SetActive(false);
+            button.gameObject.SetActive(true);
+
+            AssertVector(movedPosition, _visual.localPosition);
         }
 
         [UnityTest]
@@ -417,9 +571,52 @@ namespace AngryKoala.UI.Tests
             Assert.AreEqual(1, _clickCount);
         }
 
+        [UnityTest]
+        public IEnumerator NotAnimated_VisualMovedAfterAwake_IsNotSnappedBackOnRelease()
+        {
+            var button = CreateButton(animateOnClick: false);
+            yield return Activate(button);
+
+            var movedPosition = new Vector3(5f, 6f, 7f);
+            _visual.localPosition = movedPosition;
+
+            button.OnPointerDown(Pointer());
+            button.OnPointerUp(Pointer());
+
+            AssertVector(movedPosition, _visual.localPosition);
+        }
+
+        [UnityTest]
+        public IEnumerator ResetTransformValues_BeforeAwake_LeavesTheVisualUntouched()
+        {
+            var button = CreateButton();
+
+            var position = _visual.localPosition;
+            var rotation = _visual.localRotation;
+            var scale = _visual.localScale;
+
+            Assert.DoesNotThrow(() => button.ResetTransformValues());
+
+            AssertVector(position, _visual.localPosition);
+            Assert.Less(Quaternion.Angle(rotation, _visual.localRotation), _tolerance);
+            AssertVector(scale, _visual.localScale);
+
+            yield break;
+        }
+
+        [UnityTest]
+        public IEnumerator SetInitialTransformValues_BeforeAwake_NoVisualAssigned_DoesNotThrow()
+        {
+            var button = CreateButton(withVisual: false);
+
+            Assert.DoesNotThrow(() => button.SetInitialTransformValues());
+
+            yield break;
+        }
+
         private UIButton CreateButton(bool animateOnClick = true, Vector3 pressedRotateBy = default,
             bool allowMultipleClicks = true, bool disableAfterClick = false, bool withVisual = true,
-            Vector3 rootEulerAngles = default)
+            Vector3 rootEulerAngles = default, float pressDuration = _animationDuration, float disableDuration = 0.1f)
         {
             _downCount = 0;
             _upCount = 0;
@@ -437,8 +634,8 @@ namespace AngryKoala.UI.Tests
 
             var button = root.AddComponent<UIButton>();
             button.ConfigureAnimation(withVisual ? visual : null, animateOnClick, _pressMoveBy, pressedRotateBy,
-                _pressScaleBy, _animationDuration, _animationDuration);
-            button.ConfigureClicks(allowMultipleClicks, 0.1f, disableAfterClick);
+                _pressScaleBy, pressDuration, _animationDuration);
+            button.ConfigureClicks(allowMultipleClicks, disableDuration, disableAfterClick);
 
             button.OnPointerDownEvent.AddListener(() => _downCount++);
             button.OnPointerUpEvent.AddListener(() => _upCount++);
@@ -456,6 +653,16 @@ namespace AngryKoala.UI.Tests
             yield return null;
         }
 
+        private static IEnumerator WaitUntil(Func<bool> condition, float timeoutSeconds = 2f)
+        {
+            var deadline = Time.realtimeSinceStartup + timeoutSeconds;
+
+            while (!condition() && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+        }
+
         private static PointerEventData Pointer(int pointerId = 0,
             PointerEventData.InputButton button = PointerEventData.InputButton.Left)
         {
@@ -466,6 +673,11 @@ namespace AngryKoala.UI.Tests
         {
             button.OnPointerDown(Pointer());
             button.OnPointerUp(Pointer());
+        }
+
+        private static bool IsAt(Vector3 expected, Vector3 actual)
+        {
+            return (expected - actual).magnitude < _tolerance;
         }
 
         private static void AssertVector(Vector3 expected, Vector3 actual)

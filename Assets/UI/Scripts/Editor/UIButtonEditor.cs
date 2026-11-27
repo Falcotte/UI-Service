@@ -31,6 +31,10 @@ namespace AngryKoala.UI
         private SerializedProperty _onPointerUpEventProperty;
         private SerializedProperty _onClickEventProperty;
 
+        private GUIContent _onPointerDownLabel;
+        private GUIContent _onPointerUpLabel;
+        private GUIContent _onClickLabel;
+
         private void OnEnable()
         {
             _button = (UIButton)target;
@@ -91,7 +95,7 @@ namespace AngryKoala.UI
         private void DrawAnimateOnClickSection()
         {
             EditorGUILayout.BeginVertical(EditorStyles.helpBox);
-            
+
             EditorGUILayout.PropertyField(_animateOnClickProperty);
 
             if (!_animateOnClickProperty.boolValue)
@@ -99,7 +103,7 @@ namespace AngryKoala.UI
                 EditorGUILayout.EndVertical();
                 return;
             }
-            
+
             EditorGUILayout.PropertyField(_pressedMoveByProperty);
             EditorGUILayout.PropertyField(_pressedRotateByProperty);
             EditorGUILayout.PropertyField(_pressedScaleByProperty);
@@ -116,38 +120,40 @@ namespace AngryKoala.UI
         private void DrawMultipleClicksSection()
         {
             EditorGUILayout.BeginVertical(EditorStyles.helpBox);
-            
+
             EditorGUILayout.PropertyField(_allowMultipleClicksProperty);
-            
+
             if (_allowMultipleClicksProperty.boolValue)
             {
                 EditorGUILayout.EndVertical();
                 return;
             }
 
-            EditorGUI.BeginChangeCheck();
+            EditorGUILayout.PropertyField(_disableDurationProperty);
 
-            float newValue = EditorGUILayout.FloatField(new GUIContent("Disable Duration"),
-                _disableDurationProperty.floatValue);
-
-            if (EditorGUI.EndChangeCheck())
+            if (_disableDurationProperty.floatValue < 0f)
             {
-                _disableDurationProperty.floatValue = Mathf.Max(0f, newValue);
+                _disableDurationProperty.floatValue = 0f;
             }
-            
+
             EditorGUILayout.EndVertical();
         }
 
         private void DrawEvents()
         {
-            EditorGUILayout.PropertyField(_onPointerDownEventProperty, new GUIContent("OnPointerDown"));
-            EditorGUILayout.PropertyField(_onPointerUpEventProperty, new GUIContent("OnPointerUp"));
-            EditorGUILayout.PropertyField(_onClickEventProperty, new GUIContent("OnClick"));
+            _onPointerDownLabel ??= new GUIContent("OnPointerDown");
+            _onPointerUpLabel ??= new GUIContent("OnPointerUp");
+            _onClickLabel ??= new GUIContent("OnClick");
+
+            EditorGUILayout.PropertyField(_onPointerDownEventProperty, _onPointerDownLabel);
+            EditorGUILayout.PropertyField(_onPointerUpEventProperty, _onPointerUpLabel);
+            EditorGUILayout.PropertyField(_onClickEventProperty, _onClickLabel);
         }
 
         private void DrawButtonControls()
         {
-            EditorGUI.BeginDisabledGroup(!EditorApplication.isPlaying);
+            EditorGUI.BeginDisabledGroup(!EditorApplication.isPlaying || !_button.isActiveAndEnabled ||
+                                         EditorUtility.IsPersistent(_button));
 
             EditorGUILayout.BeginVertical(EditorStyles.helpBox);
 
