@@ -4,7 +4,7 @@ using UnityEngine;
 namespace AngryKoala.UI
 {
     [CustomEditor(typeof(UIButton))]
-    public class UIButtonEditor : Editor
+    public sealed class UIButtonEditor : Editor
     {
         private UIButton _button;
 
@@ -60,7 +60,9 @@ namespace AngryKoala.UI
         private void SetSerializedProperties()
         {
             if (_buttonVisualProperty != null)
+            {
                 return;
+            }
 
             _buttonVisualProperty = serializedObject.FindProperty("_buttonVisual");
 
@@ -123,9 +125,15 @@ namespace AngryKoala.UI
                 return;
             }
 
+            EditorGUI.BeginChangeCheck();
+
             float newValue = EditorGUILayout.FloatField(new GUIContent("Disable Duration"),
                 _disableDurationProperty.floatValue);
-            _disableDurationProperty.floatValue = Mathf.Max(0f, newValue);
+
+            if (EditorGUI.EndChangeCheck())
+            {
+                _disableDurationProperty.floatValue = Mathf.Max(0f, newValue);
+            }
             
             EditorGUILayout.EndVertical();
         }
@@ -139,6 +147,8 @@ namespace AngryKoala.UI
 
         private void DrawButtonControls()
         {
+            EditorGUI.BeginDisabledGroup(!EditorApplication.isPlaying);
+
             EditorGUILayout.BeginVertical(EditorStyles.helpBox);
 
             EditorGUILayout.BeginHorizontal();
@@ -146,32 +156,28 @@ namespace AngryKoala.UI
             if (GUILayout.Button("Enable"))
             {
                 _button.EnableButton();
-                EditorUtility.SetDirty(_button);
             }
 
             if (GUILayout.Button("Disable"))
             {
                 _button.DisableButton();
-                EditorUtility.SetDirty(_button);
             }
 
             EditorGUILayout.EndHorizontal();
 
             if (GUILayout.Button("Set Initial Transform Values"))
             {
-                Undo.RecordObject(_button, "Set Initial Transform Values");
                 _button.SetInitialTransformValues();
-                EditorUtility.SetDirty(_button);
             }
 
             if (GUILayout.Button("Reset Transform Values"))
             {
-                Undo.RecordObject(_button, "Reset Transform Values");
                 _button.ResetTransformValues();
-                EditorUtility.SetDirty(_button);
             }
 
             EditorGUILayout.EndVertical();
+
+            EditorGUI.EndDisabledGroup();
         }
     }
 }

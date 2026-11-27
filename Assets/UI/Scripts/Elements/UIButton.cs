@@ -5,7 +5,7 @@ using UnityEngine.EventSystems;
 
 namespace AngryKoala.UI
 {
-    public class UIButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerEnterHandler,
+    public sealed class UIButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerEnterHandler,
         IPointerExitHandler
     {
         [SerializeField] private Transform _buttonVisual;
@@ -27,9 +27,17 @@ namespace AngryKoala.UI
 
         [SerializeField] private bool _disableAfterClick;
 
-        private bool _isClickable = true;
-        private bool _isPointerDown = false;
-        private bool _isPointerInside = false;
+        public UnityEvent OnPointerDownEvent = new();
+        public UnityEvent OnPointerUpEvent = new();
+        public UnityEvent OnClickEvent = new();
+
+        public bool IsClickable => !_isDisabled && !_isCoolingDown;
+
+        private bool _isDisabled;
+        private bool _isCoolingDown;
+        private bool _isPointerDown;
+        private bool _isPointerInside;
+        private int _pointerId;
 
         private Vector3 _initialLocalPosition;
         private Quaternion _initialLocalRotation;
@@ -41,12 +49,15 @@ namespace AngryKoala.UI
 
         private Tween _clickCooldownTween;
 
-        public UnityEvent OnPointerDownEvent;
-        public UnityEvent OnPointerUpEvent;
-        public UnityEvent OnClickEvent;
+        private const string _tweenId = "UI";
 
         private void Awake()
         {
+            if (_buttonVisual == null)
+            {
+                _buttonVisual = transform;
+            }
+
             SetInitialTransformValues();
         }
 
@@ -58,18 +69,33 @@ namespace AngryKoala.UI
 
         private void OnDisable()
         {
+            _isPointerDown = false;
+            _isPointerInside = false;
+
             CancelClickCooldown();
+            KillTweens();
+        }
+
+        private void Reset()
+        {
+            _buttonVisual = transform;
         }
 
         public void OnPointerDown(PointerEventData eventData)
         {
-            if (!_isClickable)
+            if (!IsClickable || _isPointerDown)
+            {
+                return;
+            }
+
+            if (eventData.button != PointerEventData.InputButton.Left)
             {
                 return;
             }
 
             _isPointerDown = true;
             _isPointerInside = true;
+            _pointerId = eventData.pointerId;
 
             if (_animateOnClick)
             {
@@ -81,22 +107,20 @@ namespace AngryKoala.UI
 
         public void OnPointerUp(PointerEventData eventData)
         {
-            if (!_isClickable)
+            if (!_isPointerDown || eventData.pointerId != _pointerId)
             {
                 return;
             }
 
-            bool shouldClick = _isPointerDown && _isPointerInside;
+            bool shouldClick = _isPointerInside && IsClickable;
 
             _isPointerDown = false;
 
-            if (_animateOnClick)
+            ReturnToRestPose();
+
+            if (!IsClickable)
             {
-                AnimateToReleasedPose();
-            }
-            else
-            {
-                ResetTransformValues();
+                return;
             }
 
             OnPointerUpEvent?.Invoke();
@@ -118,9 +142,14 @@ namespace AngryKoala.UI
 
         public void OnPointerEnter(PointerEventData eventData)
         {
+            if (_isPointerDown && eventData.pointerId != _pointerId)
+            {
+                return;
+            }
+
             _isPointerInside = true;
 
-            if (_isPointerDown && _isClickable && _animateOnClick)
+            if (_isPointerDown && IsClickable && _animateOnClick)
             {
                 AnimateToPressedPose();
             }
@@ -128,6 +157,11 @@ namespace AngryKoala.UI
 
         public void OnPointerExit(PointerEventData eventData)
         {
+            if (_isPointerDown && eventData.pointerId != _pointerId)
+            {
+                return;
+            }
+
             _isPointerInside = false;
 
             if (_isPointerDown && _animateOnClick)
@@ -152,12 +186,55 @@ namespace AngryKoala.UI
 
         public void EnableButton()
         {
-            _isClickable = true;
+            _isDisabled = false;
+
+            CancelClickCooldown();
         }
 
         public void DisableButton()
         {
-            _isClickable = false;
+            _isDisabled = true;
+
+            if (!_isPointerDown)
+            {
+                return;
+            }
+
+            _isPointerDown = false;
+            _isPointerInside = false;
+
+            ReturnToRestPose();
+        }
+
+        internal void ConfigureAnimation(Transform buttonVisual, bool animateOnClick, Vector3 pressedMoveBy,
+            Vector3 pressedRotateBy, Vector3 pressedScaleBy, float pressDuration, float releaseDuration)
+        {
+            _buttonVisual = buttonVisual;
+            _animateOnClick = animateOnClick;
+            _pressedMoveBy = pressedMoveBy;
+            _pressedRotateBy = pressedRotateBy;
+            _pressedScaleBy = pressedScaleBy;
+            _pressDuration = pressDuration;
+            _releaseDuration = releaseDuration;
+        }
+
+        internal void ConfigureClicks(bool allowMultipleClicks, float disableDuration, bool disableAfterClick)
+        {
+            _allowMultipleClicks = allowMultipleClicks;
+            _disableDuration = disableDuration;
+            _disableAfterClick = disableAfterClick;
+        }
+
+        private void ReturnToRestPose()
+        {
+            if (_animateOnClick)
+            {
+                AnimateToReleasedPose();
+            }
+            else
+            {
+                ResetTransformValues();
+            }
         }
 
         private void StartClickCooldown()
@@ -168,17 +245,17 @@ namespace AngryKoala.UI
             }
 
             CancelClickCooldown();
-            _isClickable = false;
+            _isCoolingDown = true;
 
-            _clickCooldownTween = DOVirtual.DelayedCall(_disableDuration, () =>
-                {
-                    if (!_disableAfterClick)
-                    {
-                        _isClickable = true;
-                    }
-                })
-                .SetId("UI")
+            _clickCooldownTween = DOVirtual.DelayedCall(_disableDuration, EndClickCooldown, ignoreTimeScale: true)
+                .SetId(_tweenId)
                 .SetLink(gameObject);
+        }
+
+        private void EndClickCooldown()
+        {
+            _isCoolingDown = false;
+            _clickCooldownTween = null;
         }
 
         private void CancelClickCooldown()
@@ -189,6 +266,7 @@ namespace AngryKoala.UI
             }
 
             _clickCooldownTween = null;
+            _isCoolingDown = false;
         }
 
         private void AnimateToPressedPose()
@@ -196,22 +274,25 @@ namespace AngryKoala.UI
             KillTweens();
 
             Vector3 pressedLocalPosition = _initialLocalPosition + _pressedMoveBy;
-            Vector3 pressedRotateBy = (_initialLocalRotation * Quaternion.Euler(_pressedRotateBy)).eulerAngles;
+            Quaternion pressedLocalRotation = _initialLocalRotation * Quaternion.Euler(_pressedRotateBy);
             Vector3 pressedLocalScale = _initialLocalScale + _pressedScaleBy;
 
             _positionTween = _buttonVisual.DOLocalMove(pressedLocalPosition, _pressDuration)
                 .SetEase(_pressEase)
-                .SetId("UI")
+                .SetUpdate(true)
+                .SetId(_tweenId)
                 .SetLink(gameObject);
 
-            _rotationTween = _buttonVisual.DORotate(pressedRotateBy, _pressDuration)
+            _rotationTween = _buttonVisual.DOLocalRotateQuaternion(pressedLocalRotation, _pressDuration)
                 .SetEase(_pressEase)
-                .SetId("UI")
+                .SetUpdate(true)
+                .SetId(_tweenId)
                 .SetLink(gameObject);
 
             _scaleTween = _buttonVisual.DOScale(pressedLocalScale, _pressDuration)
                 .SetEase(_pressEase)
-                .SetId("UI")
+                .SetUpdate(true)
+                .SetId(_tweenId)
                 .SetLink(gameObject);
         }
 
@@ -221,17 +302,20 @@ namespace AngryKoala.UI
 
             _positionTween = _buttonVisual.DOLocalMove(_initialLocalPosition, _releaseDuration)
                 .SetEase(_releaseEase)
-                .SetId("UI")
+                .SetUpdate(true)
+                .SetId(_tweenId)
                 .SetLink(gameObject);
 
-            _rotationTween = _buttonVisual.DORotate(_initialLocalRotation.eulerAngles, _releaseDuration)
+            _rotationTween = _buttonVisual.DOLocalRotateQuaternion(_initialLocalRotation, _releaseDuration)
                 .SetEase(_releaseEase)
-                .SetId("UI")
+                .SetUpdate(true)
+                .SetId(_tweenId)
                 .SetLink(gameObject);
 
             _scaleTween = _buttonVisual.DOScale(_initialLocalScale, _releaseDuration)
                 .SetEase(_releaseEase)
-                .SetId("UI")
+                .SetUpdate(true)
+                .SetId(_tweenId)
                 .SetLink(gameObject);
         }
 
@@ -251,8 +335,6 @@ namespace AngryKoala.UI
             {
                 _scaleTween.Kill();
             }
-
-            DOTween.Kill(_buttonVisual);
         }
     }
 }
