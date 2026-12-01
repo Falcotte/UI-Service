@@ -125,6 +125,63 @@ namespace AngryKoala.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator Show_InstantWhileAnimatedShowIsInFlight_EndsTheShowOnSpot()
+        {
+            var screen = CreateScreen();
+            screen.HoldShow = true;
+
+            var afterShowCount = 0;
+            screen.AfterScreenShow += _ => afterShowCount++;
+
+            var animatedTask = screen.ShowAsync();
+            yield return null;
+
+            var instantTask = screen.ShowAsync(TransitionStyle.Instant);
+
+            Assert.IsTrue(instantTask.IsCompleted);
+            Assert.AreEqual(1, afterShowCount);
+
+            yield return TaskTestUtility.AwaitSuccess(animatedTask);
+
+            CollectionAssert.AreEqual(
+                new[] { "OnBeforeShow", "OnShowAsync", "OnShowInstant", "OnAfterShow" },
+                screen.Calls);
+            Assert.AreEqual(1, afterShowCount);
+            Assert.IsTrue(screen.IsVisible);
+            Assert.IsTrue(screen.gameObject.activeSelf);
+        }
+
+        [UnityTest]
+        public IEnumerator Hide_InstantWhileAnimatedHideIsInFlight_EndsTheHideOnSpot()
+        {
+            var screen = CreateScreen();
+
+            yield return TaskTestUtility.AwaitSuccess(screen.ShowAsync());
+            screen.Calls.Clear();
+            screen.HoldHide = true;
+
+            var afterHideCount = 0;
+            screen.AfterScreenHide += _ => afterHideCount++;
+
+            var animatedTask = screen.HideAsync();
+            yield return null;
+
+            var instantTask = screen.HideAsync(TransitionStyle.Instant);
+
+            Assert.IsTrue(instantTask.IsCompleted);
+            Assert.IsFalse(screen.IsVisible);
+            Assert.IsFalse(screen.gameObject.activeSelf);
+            Assert.AreEqual(1, afterHideCount);
+
+            yield return TaskTestUtility.AwaitSuccess(animatedTask);
+
+            CollectionAssert.AreEqual(
+                new[] { "OnBeforeHide", "OnHideAsync", "OnHideInstant", "OnAfterHide" },
+                screen.Calls);
+            Assert.AreEqual(1, afterHideCount);
+        }
+
+        [UnityTest]
         public IEnumerator Hide_HookThrows_LogsTheExceptionAndEndsHiddenWithoutThrowing()
         {
             var screen = CreateScreen();

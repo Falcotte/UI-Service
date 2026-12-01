@@ -26,10 +26,10 @@ namespace AngryKoala.UI
         Task HideScreenAsync(string screenKey, ScreenHideBehaviour hideBehaviour = ScreenHideBehaviour.Deactivate,
             TransitionStyle transitionStyle = TransitionStyle.Animated, CancellationToken cancellationToken = default);
 
-        Task<IUIScreen> ShowSubscreenAsync(string screenKey, string subscreenScreenKey,
+        Task<IUIScreen> ShowSubscreenAsync(string parentScreenKey, string subscreenScreenKey,
             TransitionStyle transitionStyle = TransitionStyle.Animated, CancellationToken cancellationToken = default);
 
-        Task HideSubscreenAsync(string screenKey, ScreenHideBehaviour hideBehaviour = ScreenHideBehaviour.Deactivate,
+        Task HideSubscreenAsync(string parentScreenKey, ScreenHideBehaviour hideBehaviour = ScreenHideBehaviour.Deactivate,
             TransitionStyle transitionStyle = TransitionStyle.Animated, CancellationToken cancellationToken = default);
     }
 }

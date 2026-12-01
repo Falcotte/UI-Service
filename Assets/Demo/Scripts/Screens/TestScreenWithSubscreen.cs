@@ -46,7 +46,7 @@ public class TestScreenWithSubscreen : UIScreen
     {
         try
         {
-            await _uiService.HideSubscreenAsync("TestSubscreen");
+            await _uiService.HideSubscreenAsync(ScreenKey);
         }
         catch (Exception exception)
         {

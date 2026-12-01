@@ -29,6 +29,11 @@ namespace AngryKoala.UI.Tests
             _failedAddresses.Add(address);
         }
 
+        public void ClearFailure(string address)
+        {
+            _failedAddresses.Remove(address);
+        }
+
         public Task<GameObject> InstantiateAsync(string address, Transform parent)
         {
             if (!HoldLoads)
@@ -44,14 +49,18 @@ namespace AngryKoala.UI.Tests
 
         public void Release(GameObject instance)
         {
-            if (instance == null)
+            if (instance is null)
             {
                 return;
             }
 
             ReleaseCount++;
-            LiveInstances.Remove(instance);
-            Object.Destroy(instance);
+            LiveInstances.RemoveAll(liveInstance => ReferenceEquals(liveInstance, instance));
+
+            if (instance != null)
+            {
+                Object.Destroy(instance);
+            }
         }
 
         public void CompleteHeldLoads()

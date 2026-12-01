@@ -133,7 +133,7 @@ namespace AngryKoala.UI.Tests
         {
             AddTemplateWithoutScreen("Plain");
 
-            LogAssert.Expect(LogType.Error, new Regex("has no component that implements IUIScreen"));
+            LogAssert.Expect(LogType.Error, new Regex("has no UIScreen component"));
 
             var task = Service.LoadScreenAsync("Plain");
             yield return TaskTestUtility.AwaitSuccess(task);

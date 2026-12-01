@@ -211,17 +211,5 @@ namespace AngryKoala.UI.Tests
             Assert.IsTrue(showAgainTask.Result.IsVisible);
             Assert.IsTrue(parentTask.Result.IsVisible);
         }
-
-        private TestScreen AddParent(string key)
-        {
-            var template = AddScreen(key);
-
-            var subscreenRoot = new GameObject("SubscreenRoot", typeof(RectTransform));
-            subscreenRoot.transform.SetParent(template.transform, false);
-
-            template.SetSubscreenRoot((RectTransform)subscreenRoot.transform);
-
-            return template;
-        }
     }
 }

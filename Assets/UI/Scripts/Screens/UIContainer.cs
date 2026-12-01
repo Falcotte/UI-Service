@@ -43,6 +43,11 @@ namespace AngryKoala.UI
             switch (_transitionState)
             {
                 case TransitionState.Showing:
+                    if (transitionStyle == TransitionStyle.Instant)
+                    {
+                        EndShowImmediately();
+                    }
+
                     return;
 
                 case TransitionState.Hiding:
@@ -145,6 +150,11 @@ namespace AngryKoala.UI
             switch (_transitionState)
             {
                 case TransitionState.Hiding:
+                    if (transitionStyle == TransitionStyle.Instant)
+                    {
+                        EndHideImmediately();
+                    }
+
                     return;
 
                 case TransitionState.Showing:

@@ -24,6 +24,8 @@ namespace AngryKoala.UI.Tests
 
         protected Transform InactiveRoot { get; private set; }
 
+        protected ScreenRegistry Registry => _registry;
+
         internal TestScreenLoader Loader { get; private set; }
 
         [UnitySetUp]
@@ -108,6 +110,18 @@ namespace AngryKoala.UI.Tests
             return template.AddComponent<T>();
         }
 
+        protected TestScreen AddParent(string key)
+        {
+            var template = AddScreen(key);
+
+            var subscreenRoot = new GameObject("SubscreenRoot", typeof(RectTransform));
+            subscreenRoot.transform.SetParent(template.transform, false);
+
+            template.SetSubscreenRoot((RectTransform)subscreenRoot.transform);
+
+            return template;
+        }
+
         protected GameObject AddTemplateWithoutScreen(string key)
         {
             return CreateTemplate(key);
@@ -135,7 +149,7 @@ namespace AngryKoala.UI.Tests
             return root.transform;
         }
 
-        private T Track<T>(T unityObject) where T : Object
+        protected T Track<T>(T unityObject) where T : Object
         {
             _objects.Add(unityObject);
 
