@@ -16,6 +16,8 @@ namespace AngryKoala.UI
 
         [SerializeField] private ScreenRegistry _screenRegistry;
 
+        internal ScreenRegistry Registry => _screenRegistry;
+
         private readonly Dictionary<string, ScreenEntry> _entriesByScreenKey = new(StringComparer.Ordinal);
         private readonly Dictionary<string, PendingLoad> _pendingLoadsByScreenKey = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _activeSubscreenKeysByParentKey = new(StringComparer.Ordinal);
@@ -31,13 +33,15 @@ namespace AngryKoala.UI
         private sealed class ScreenEntry
         {
             public string Key { get; }
+            public string Address { get; }
             public UIScreen Screen { get; }
             public GameObject Instance { get; }
             public ScreenHideBehaviour? RequestedHideBehaviour { get; set; }
 
-            public ScreenEntry(string key, UIScreen screen, GameObject instance)
+            public ScreenEntry(string key, string address, UIScreen screen, GameObject instance)
             {
                 Key = key;
+                Address = address;
                 Screen = screen;
                 Instance = instance;
             }
@@ -47,8 +51,14 @@ namespace AngryKoala.UI
         {
             private readonly TaskCompletionSource<ScreenEntry> _completionSource = new();
 
+            public string Address { get; }
             public Task<ScreenEntry> Completion => _completionSource.Task;
             public bool IsInvalidated { get; set; }
+
+            public PendingLoad(string address)
+            {
+                Address = address;
+            }
 
             public void Complete(ScreenEntry entry)
             {
@@ -174,6 +184,34 @@ namespace AngryKoala.UI
             ValidateRequest(parentScreenKey, nameof(parentScreenKey), cancellationToken);
 
             await HideSubscreenInternal(parentScreenKey, hideBehaviour, transitionStyle, cancellationToken);
+        }
+
+        public void GetData(List<ScreenData> results)
+        {
+            if (results == null)
+            {
+                throw new ArgumentNullException(nameof(results));
+            }
+
+            results.Clear();
+
+            foreach (var entry in _entriesByScreenKey.Values)
+            {
+                if (entry.Screen == null || entry.Instance == null)
+                {
+                    continue;
+                }
+
+                results.Add(new ScreenData(entry.Key, entry.Address, entry.Screen, false, entry.Screen.IsVisible,
+                    FindParentKey(entry.Key)));
+            }
+
+            foreach (var pair in _pendingLoadsByScreenKey)
+            {
+                results.Add(new ScreenData(pair.Key, pair.Value.Address, null, true, false, null));
+            }
+
+            SortByKey(results);
         }
 
         #region Internal Methods
@@ -442,7 +480,7 @@ namespace AngryKoala.UI
                 return false;
             }
 
-            pendingLoad = new PendingLoad();
+            pendingLoad = new PendingLoad(address);
             _pendingLoadsByScreenKey[screenKey] = pendingLoad;
 
             _ = RunLoadAsync(screenKey, address, parent, pendingLoad);
@@ -535,7 +573,7 @@ namespace AngryKoala.UI
 
             screen.Initialize(screenKey);
 
-            var entry = new ScreenEntry(screenKey, screen, instance);
+            var entry = new ScreenEntry(screenKey, address, screen, instance);
             _entriesByScreenKey[screenKey] = entry;
 
             return entry;
@@ -713,21 +751,25 @@ namespace AngryKoala.UI
 
         private void ClearSubscreenTracking(string subscreenKey)
         {
-            string parentKey = null;
-
-            foreach (var pair in _activeSubscreenKeysByParentKey)
-            {
-                if (string.Equals(pair.Value, subscreenKey, StringComparison.Ordinal))
-                {
-                    parentKey = pair.Key;
-                    break;
-                }
-            }
+            var parentKey = FindParentKey(subscreenKey);
 
             if (parentKey != null)
             {
                 _activeSubscreenKeysByParentKey.Remove(parentKey);
             }
+        }
+
+        private string FindParentKey(string subscreenKey)
+        {
+            foreach (var pair in _activeSubscreenKeysByParentKey)
+            {
+                if (string.Equals(pair.Value, subscreenKey, StringComparison.Ordinal))
+                {
+                    return pair.Key;
+                }
+            }
+
+            return null;
         }
 
         private Transform GetActiveRoot()
@@ -764,6 +806,35 @@ namespace AngryKoala.UI
         }
 
         #region Utility
+
+        private static void SortByKey(List<ScreenData> results)
+        {
+            for (var index = 1; index < results.Count; index++)
+            {
+                var item = results[index];
+                var position = index - 1;
+
+                while (position >= 0 && CompareData(results[position], item) > 0)
+                {
+                    results[position + 1] = results[position];
+                    position--;
+                }
+
+                results[position + 1] = item;
+            }
+        }
+
+        private static int CompareData(ScreenData first, ScreenData second)
+        {
+            var keyComparison = string.CompareOrdinal(first.Key, second.Key);
+
+            if (keyComparison != 0)
+            {
+                return keyComparison;
+            }
+
+            return first.IsLoading.CompareTo(second.IsLoading);
+        }
 
         private static int GetHideCount(Dictionary<string, int> hideCounts, string key)
         {

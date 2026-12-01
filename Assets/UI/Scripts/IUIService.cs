@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AngryKoala.Services;
@@ -31,5 +32,8 @@ namespace AngryKoala.UI
 
         Task HideSubscreenAsync(string parentScreenKey, ScreenHideBehaviour hideBehaviour = ScreenHideBehaviour.Deactivate,
             TransitionStyle transitionStyle = TransitionStyle.Animated, CancellationToken cancellationToken = default);
+
+        /// <summary>Fills the list with one item per loaded or loading screen, sorted by key; Screen is null while a screen is loading.</summary>
+        void GetData(List<ScreenData> results);
     }
 }
