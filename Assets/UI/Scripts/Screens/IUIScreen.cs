@@ -1,7 +1,6 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using UnityEngine;
 
 namespace AngryKoala.UI
 {
@@ -16,14 +15,10 @@ namespace AngryKoala.UI
         event Action<IUIScreen> BeforeScreenHide;
         event Action<IUIScreen> AfterScreenHide;
 
-        void Initialize(string screenKey);
-
         Task ShowAsync(TransitionStyle transitionStyle = TransitionStyle.Animated,
             CancellationToken cancellationToken = default);
 
         Task HideAsync(TransitionStyle transitionStyle = TransitionStyle.Animated,
             CancellationToken cancellationToken = default);
-
-        GameObject GetGameObject();
     }
 }

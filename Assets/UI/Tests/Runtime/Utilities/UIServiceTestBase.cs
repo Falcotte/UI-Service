@@ -94,6 +94,8 @@ namespace AngryKoala.UI.Tests
             return "address/" + key;
         }
 
+        protected static GameObject GameObjectOf(IUIScreen screen) => ((UIScreen)screen).gameObject;
+
         protected TestScreen AddScreen(string key)
         {
             return AddScreen<TestScreen>(key);

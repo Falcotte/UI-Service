@@ -19,8 +19,8 @@ namespace AngryKoala.UI.Tests
 
             var screen = task.Result;
 
-            Assert.AreEqual(ScreenRoot, screen.GetGameObject().transform.parent);
-            Assert.IsTrue(screen.GetGameObject().activeSelf);
+            Assert.AreEqual(ScreenRoot, GameObjectOf(screen).transform.parent);
+            Assert.IsTrue(GameObjectOf(screen).activeSelf);
             Assert.IsTrue(screen.IsVisible);
             Assert.AreEqual(1, Loader.InstantiateCount);
         }
@@ -63,7 +63,7 @@ namespace AngryKoala.UI.Tests
             var loadTask = Service.LoadScreenAsync("A");
             yield return TaskTestUtility.AwaitSuccess(loadTask);
 
-            Assert.AreEqual(InactiveRoot, loadTask.Result.GetGameObject().transform.parent);
+            Assert.AreEqual(InactiveRoot, GameObjectOf(loadTask.Result).transform.parent);
 
             var showTask = Service.ShowScreenAsync("A");
             yield return TaskTestUtility.AwaitSuccess(showTask);
@@ -71,7 +71,7 @@ namespace AngryKoala.UI.Tests
             var screen = showTask.Result;
 
             Assert.AreSame(loadTask.Result, screen);
-            Assert.AreEqual(ScreenRoot, screen.GetGameObject().transform.parent);
+            Assert.AreEqual(ScreenRoot, GameObjectOf(screen).transform.parent);
             Assert.IsTrue(screen.IsVisible);
         }
 
@@ -177,8 +177,8 @@ namespace AngryKoala.UI.Tests
 
             var screen = showTask.Result;
 
-            Assert.AreEqual(InactiveRoot, screen.GetGameObject().transform.parent);
-            Assert.IsFalse(screen.GetGameObject().activeSelf);
+            Assert.AreEqual(InactiveRoot, GameObjectOf(screen).transform.parent);
+            Assert.IsFalse(GameObjectOf(screen).activeSelf);
             Assert.IsFalse(screen.IsVisible);
             Assert.AreEqual(0, Loader.ReleaseCount);
         }

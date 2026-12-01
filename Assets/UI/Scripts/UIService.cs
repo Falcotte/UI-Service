@@ -135,7 +135,7 @@ namespace AngryKoala.UI
                         $"Instantiated prefab for {screenKey} does not contain a component implementing IUIScreen.");
                 }
 
-                screen.Initialize(screenKey);
+                ((UIScreen)screen).Initialize(screenKey);
 
                 ScreenData screenData = new ScreenData(screenKey, address, screen, instance);
                 _loadedScreensByScreenKey[screenKey] = screenData;
@@ -397,7 +397,7 @@ namespace AngryKoala.UI
                         $"Instantiated prefab for {screenKey} does not contain a component implementing IUIScreen.");
                 }
 
-                foundScreen.Initialize(screenKey);
+                ((UIScreen)foundScreen).Initialize(screenKey);
 
                 ScreenData screenData = new ScreenData(screenKey, address, foundScreen, instance);
                 _loadedScreensByScreenKey[screenKey] = screenData;
@@ -613,7 +613,7 @@ namespace AngryKoala.UI
             {
                 if (string.Equals(activeSubscreen.ScreenKey, subscreenScreenKey, StringComparison.Ordinal))
                 {
-                    subscreenGameObject = activeSubscreen.GetGameObject();
+                    subscreenGameObject = ((UIScreen)activeSubscreen).gameObject;
                     if (subscreenGameObject != null)
                     {
                         subscreenTransform = subscreenGameObject.transform;
@@ -637,7 +637,7 @@ namespace AngryKoala.UI
 
             IUIScreen subscreen = await LoadScreenAsync(subscreenScreenKey, cancellationToken);
 
-            subscreenGameObject = subscreen.GetGameObject();
+            subscreenGameObject = ((UIScreen)subscreen).gameObject;
             if (subscreenGameObject == null)
             {
                 throw new InvalidOperationException(

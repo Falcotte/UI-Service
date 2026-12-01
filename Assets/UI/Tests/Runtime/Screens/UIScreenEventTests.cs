@@ -75,6 +75,29 @@ namespace AngryKoala.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator Events_HooksOverriddenWithoutCallingBase_AreStillRaised()
+        {
+            var screenObject = new GameObject("SilentScreen", typeof(RectTransform));
+            screenObject.SetActive(false);
+            _objects.Add(screenObject);
+
+            var screen = screenObject.AddComponent<SilentOverrideTestScreen>();
+            var raisedEvents = new List<string>();
+
+            screen.BeforeScreenShow += _ => raisedEvents.Add("BeforeScreenShow");
+            screen.AfterScreenShow += _ => raisedEvents.Add("AfterScreenShow");
+            screen.BeforeScreenHide += _ => raisedEvents.Add("BeforeScreenHide");
+            screen.AfterScreenHide += _ => raisedEvents.Add("AfterScreenHide");
+
+            yield return TaskTestUtility.AwaitSuccess(screen.ShowAsync());
+            yield return TaskTestUtility.AwaitSuccess(screen.HideAsync());
+
+            CollectionAssert.AreEqual(
+                new[] { "BeforeScreenShow", "AfterScreenShow", "BeforeScreenHide", "AfterScreenHide" },
+                raisedEvents);
+        }
+
+        [UnityTest]
         public IEnumerator Initialize_NullOrWhitespaceKey_Throws()
         {
             var screen = CreateScreen();

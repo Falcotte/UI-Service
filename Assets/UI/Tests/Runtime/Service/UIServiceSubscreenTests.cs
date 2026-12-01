@@ -73,7 +73,7 @@ namespace AngryKoala.UI.Tests
 
             Assert.IsNotNull(subscreen);
             Assert.IsTrue(subscreen.IsVisible);
-            Assert.AreEqual(parentTask.Result.SubscreenRoot, subscreen.GetGameObject().transform.parent);
+            Assert.AreEqual(parentTask.Result.SubscreenRoot, GameObjectOf(subscreen).transform.parent);
         }
 
         [UnityTest]
@@ -93,7 +93,7 @@ namespace AngryKoala.UI.Tests
             yield return TaskTestUtility.AwaitSuccess(secondTask);
 
             Assert.IsFalse(firstTask.Result.IsVisible);
-            Assert.AreEqual(InactiveRoot, firstTask.Result.GetGameObject().transform.parent);
+            Assert.AreEqual(InactiveRoot, GameObjectOf(firstTask.Result).transform.parent);
             Assert.IsTrue(secondTask.Result.IsVisible);
         }
 
@@ -149,7 +149,7 @@ namespace AngryKoala.UI.Tests
             var subscreen = showTask.Result;
 
             Assert.IsFalse(subscreen.IsVisible);
-            Assert.AreEqual(InactiveRoot, subscreen.GetGameObject().transform.parent);
+            Assert.AreEqual(InactiveRoot, GameObjectOf(subscreen).transform.parent);
         }
 
         [UnityTest]

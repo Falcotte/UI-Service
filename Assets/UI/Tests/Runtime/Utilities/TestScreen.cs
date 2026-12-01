@@ -14,6 +14,8 @@ namespace AngryKoala.UI.Tests
         [field: SerializeField] public bool HoldShow { get; set; }
         [field: SerializeField] public bool HoldHide { get; set; }
         [field: SerializeField] public bool ThrowInShow { get; set; }
+        [field: SerializeField] public bool ThrowInHide { get; set; }
+        [field: SerializeField] public bool IgnoreCancellation { get; set; }
 
         private TaskCompletionSource<bool> _showSource;
         private TaskCompletionSource<bool> _hideSource;
@@ -74,6 +76,11 @@ namespace AngryKoala.UI.Tests
         {
             Calls.Add("OnHideAsync");
 
+            if (ThrowInHide)
+            {
+                throw new InvalidOperationException("Test hide failure");
+            }
+
             if (!HoldHide)
             {
                 return Task.CompletedTask;
@@ -95,9 +102,12 @@ namespace AngryKoala.UI.Tests
             base.OnAfterHide();
         }
 
-        private static Task HoldUntilReleased(TaskCompletionSource<bool> source, CancellationToken cancellationToken)
+        private Task HoldUntilReleased(TaskCompletionSource<bool> source, CancellationToken cancellationToken)
         {
-            cancellationToken.Register(() => source.TrySetCanceled(cancellationToken));
+            if (!IgnoreCancellation)
+            {
+                cancellationToken.Register(() => source.TrySetCanceled(cancellationToken));
+            }
 
             return source.Task;
         }

@@ -7,52 +7,67 @@ namespace AngryKoala.UI
     public static class DOTweenExtensions
     {
         /// <summary>
-        /// Awaits completion or kill of the tween.
-        /// Optionally cancels and kills the tween if the provided CancellationToken is triggered.
+        /// Awaits completion or kill of the tween. Cancelling the token kills the tween and cancels the task.
+        /// Call it last on the tween: a later OnComplete or OnKill replaces its callbacks and the task never completes.
+        /// An inactive or already completed tween returns a completed task, even if the token is cancelled.
         /// </summary>
         public static Task AwaitCompletionAsync(this Tween tween, CancellationToken cancellationToken = default)
         {
-            var taskCompletionSource = new TaskCompletionSource<bool>();
-
-            if (tween is not { active: true })
+            if (tween is not { active: true } || tween.IsComplete())
             {
-                taskCompletionSource.SetResult(true);
-                return taskCompletionSource.Task;
+                return Task.CompletedTask;
             }
 
-            tween.onComplete += () =>
+            if (cancellationToken.IsCancellationRequested)
             {
-                if (!taskCompletionSource.Task.IsCompleted)
-                {
-                    taskCompletionSource.SetResult(true);
-                }
-            };
+                tween.Kill(false);
 
-            tween.onKill += () =>
-            {
-                if (!taskCompletionSource.Task.IsCompleted)
-                {
-                    taskCompletionSource.SetResult(true);
-                }
-            };
+                return Task.FromCanceled(cancellationToken);
+            }
+
+            var taskCompletionSource =
+                new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var registration = default(CancellationTokenRegistration);
+            var callerThreadId = Thread.CurrentThread.ManagedThreadId;
+            var callerContext = SynchronizationContext.Current;
+
+            tween.onComplete += Finish;
+            tween.onKill += Finish;
 
             if (cancellationToken.CanBeCanceled)
             {
-                cancellationToken.Register(() =>
-                {
-                    if (tween.IsActive())
-                    {
-                        tween.Kill(false);
-                    }
-
-                    if (!taskCompletionSource.Task.IsCompleted)
-                    {
-                        taskCompletionSource.SetCanceled();
-                    }
-                });
+                registration = cancellationToken.Register(Cancel);
             }
 
             return taskCompletionSource.Task;
+
+            void Finish()
+            {
+                registration.Dispose();
+                taskCompletionSource.TrySetResult(true);
+            }
+
+            void Cancel()
+            {
+                taskCompletionSource.TrySetCanceled(cancellationToken);
+
+                if (Thread.CurrentThread.ManagedThreadId == callerThreadId)
+                {
+                    KillTween();
+                }
+                else
+                {
+                    callerContext?.Post(_ => KillTween(), null);
+                }
+            }
+
+            void KillTween()
+            {
+                if (tween.active)
+                {
+                    tween.Kill(false);
+                }
+            }
         }
     }
 }

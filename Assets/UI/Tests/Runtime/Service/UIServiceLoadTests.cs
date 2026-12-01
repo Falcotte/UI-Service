@@ -53,7 +53,7 @@ namespace AngryKoala.UI.Tests
             yield return TaskTestUtility.AwaitSuccess(task);
 
             var screen = task.Result;
-            var instance = screen.GetGameObject();
+            var instance = GameObjectOf(screen);
 
             Assert.AreEqual(InactiveRoot, instance.transform.parent);
             Assert.IsFalse(instance.activeSelf);
@@ -110,8 +110,8 @@ namespace AngryKoala.UI.Tests
             var screen = loadTask.Result;
 
             Assert.IsTrue(screen.IsVisible);
-            Assert.IsTrue(screen.GetGameObject().activeSelf);
-            Assert.AreEqual(ScreenRoot, screen.GetGameObject().transform.parent);
+            Assert.IsTrue(GameObjectOf(screen).activeSelf);
+            Assert.AreEqual(ScreenRoot, GameObjectOf(screen).transform.parent);
         }
 
         [UnityTest]

@@ -1,6 +1,4 @@
 using System;
-using System.Threading;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace AngryKoala.UI
@@ -18,7 +16,7 @@ namespace AngryKoala.UI
         public event Action<IUIScreen> BeforeScreenHide;
         public event Action<IUIScreen> AfterScreenHide;
 
-        public void Initialize(string screenKey)
+        internal void Initialize(string screenKey)
         {
             if (string.IsNullOrWhiteSpace(screenKey))
             {
@@ -33,27 +31,22 @@ namespace AngryKoala.UI
             _subscreenRoot = subscreenRoot;
         }
 
-        public GameObject GetGameObject()
-        {
-            return gameObject;
-        }
-
-        protected override void OnBeforeShow()
+        internal override void NotifyBeforeShow()
         {
             InvokeCallback(BeforeScreenShow);
         }
 
-        protected override void OnAfterShow()
+        internal override void NotifyAfterShow()
         {
             InvokeCallback(AfterScreenShow);
         }
 
-        protected override void OnBeforeHide()
+        internal override void NotifyBeforeHide()
         {
             InvokeCallback(BeforeScreenHide);
         }
 
-        protected override void OnAfterHide()
+        internal override void NotifyAfterHide()
         {
             InvokeCallback(AfterScreenHide);
         }
@@ -67,13 +60,16 @@ namespace AngryKoala.UI
                 return;
             }
 
-            try
+            foreach (var handler in callback.GetInvocationList())
             {
-                callback?.Invoke(this);
-            }
-            catch (Exception exception)
-            {
-                Debug.LogException(exception);
+                try
+                {
+                    ((Action<IUIScreen>)handler).Invoke(this);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception, this);
+                }
             }
         }
 
