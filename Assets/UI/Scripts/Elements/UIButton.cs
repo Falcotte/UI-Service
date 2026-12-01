@@ -31,9 +31,10 @@ namespace AngryKoala.UI
         public UnityEvent OnPointerUpEvent = new();
         public UnityEvent OnClickEvent = new();
 
-        public bool IsClickable => !_isDisabled && !_isCoolingDown;
+        public bool IsClickable => !_isDisabled && !_isLockedAfterClick && !_isCoolingDown;
 
         private bool _isDisabled;
+        private bool _isLockedAfterClick;
         private bool _isCoolingDown;
         private bool _isPointerDown;
         private bool _isPointerInside;
@@ -64,6 +65,7 @@ namespace AngryKoala.UI
 
             _isPointerDown = false;
             _isPointerInside = false;
+            _isLockedAfterClick = false;
 
             CancelClickCooldown();
             KillTweens();
@@ -134,7 +136,8 @@ namespace AngryKoala.UI
 
                 if (_disableAfterClick)
                 {
-                    DisableButton();
+                    // A listener may have deactivated the button, which would have cleared the lock already.
+                    _isLockedAfterClick = isActiveAndEnabled;
                 }
                 else if (!_allowMultipleClicks)
                 {
@@ -198,6 +201,7 @@ namespace AngryKoala.UI
         public void EnableButton()
         {
             _isDisabled = false;
+            _isLockedAfterClick = false;
 
             CancelClickCooldown();
         }

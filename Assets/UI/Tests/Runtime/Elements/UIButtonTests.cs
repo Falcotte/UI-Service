@@ -219,6 +219,77 @@ namespace AngryKoala.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator DisableAfterClick_ReactivatedAfterwards_IsClickableAgain()
+        {
+            var button = CreateButton(disableAfterClick: true);
+            yield return Activate(button);
+
+            Click(button);
+
+            button.gameObject.SetActive(false);
+            button.gameObject.SetActive(true);
+
+            Assert.IsTrue(button.IsClickable);
+
+            Click(button);
+
+            Assert.AreEqual(2, _clickCount);
+        }
+
+        [UnityTest]
+        public IEnumerator DisableAfterClick_EnableButton_IsClickableAgain()
+        {
+            var button = CreateButton(disableAfterClick: true);
+            yield return Activate(button);
+
+            Click(button);
+
+            button.EnableButton();
+
+            Assert.IsTrue(button.IsClickable);
+
+            Click(button);
+
+            Assert.AreEqual(2, _clickCount);
+        }
+
+        [UnityTest]
+        public IEnumerator DisableAfterClick_ListenerDeactivatesTheButton_IsClickableWhenReactivated()
+        {
+            var button = CreateButton(disableAfterClick: true);
+            yield return Activate(button);
+
+            button.OnClickEvent.AddListener(() => button.gameObject.SetActive(false));
+
+            Click(button);
+
+            button.gameObject.SetActive(true);
+
+            Assert.IsTrue(button.IsClickable);
+
+            Click(button);
+
+            Assert.AreEqual(2, _clickCount);
+        }
+
+        [UnityTest]
+        public IEnumerator DisableButton_ReactivatedAfterwards_StaysDisabled()
+        {
+            var button = CreateButton();
+            yield return Activate(button);
+
+            button.DisableButton();
+
+            button.gameObject.SetActive(false);
+            button.gameObject.SetActive(true);
+
+            Click(button);
+
+            Assert.IsFalse(button.IsClickable);
+            Assert.AreEqual(0, _clickCount);
+        }
+
+        [UnityTest]
         public IEnumerator Click_ListenerOfPointerUpDisablesTheButton_RaisesNoClick()
         {
             var button = CreateButton();

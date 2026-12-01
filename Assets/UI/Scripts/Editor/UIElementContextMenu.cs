@@ -12,7 +12,7 @@ namespace AngryKoala.UI
         private const string _buttonPrefabGuid = "f12d0335ccf583b4cac24255c5b3265a";
         private const string _uiLayerName = "UI";
 
-        [MenuItem("GameObject/UI/Angry Koala/Button", false, 10)]
+        [MenuItem("GameObject/Angry Koala/UI/Button", false, 10)]
         private static void CreateButton(MenuCommand menuCommand)
         {
             CreateButton(menuCommand.context as GameObject);
