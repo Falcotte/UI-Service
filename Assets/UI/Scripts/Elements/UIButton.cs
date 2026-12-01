@@ -51,7 +51,7 @@ namespace AngryKoala.UI
 
         private Tween _clickCooldownTween;
 
-        private const string _tweenId = "UI";
+        private const string _tweenId = "AngryKoala.UI.Button";
 
         private void Awake()
         {

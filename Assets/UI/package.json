@@ -2,7 +2,7 @@
   "name": "com.angrykoala.ui",
   "version": "1.0.0",
   "displayName": "Angry Koala UI",
-  "description": "A screen service for Unity uGUI: screens and subscreens loaded through Addressables by key, shown and hidden with awaitable transitions, and a button with DOTween press feedback.",
+  "description": "A screen service for Unity uGUI: screens and subscreens loaded through Addressables by key, shown and hidden with awaitable transitions, and a button with DOTween press feedback. Requires DOTween in the project.",
   "unity": "6000.3",
   "author": {
     "name": "Angry Koala"

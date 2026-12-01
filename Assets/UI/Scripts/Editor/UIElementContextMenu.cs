@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace AngryKoala.UI
 {
-    public static class UIElementContextMenu
+    internal static class UIElementContextMenu
     {
         private const string _buttonPrefabGuid = "f12d0335ccf583b4cac24255c5b3265a";
         private const string _uiLayerName = "UI";

@@ -9,7 +9,7 @@ namespace AngryKoala.UI
         public bool IsVisible { get; }
         public string ParentKey { get; }
 
-        public ScreenData(string key, string address, IUIScreen screen, bool isLoading, bool isVisible,
+        internal ScreenData(string key, string address, IUIScreen screen, bool isLoading, bool isVisible,
             string parentKey)
         {
             Key = key;
