@@ -1,6 +1,8 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using AngryKoala.Services;
 using NUnit.Framework;
 using UnityEngine;
@@ -23,15 +25,155 @@ namespace AngryKoala.UI.Tests
             var waitingTask = Service.LoadScreenAsync("A");
 
             cancellationTokenSource.Cancel();
-            Loader.CompleteHeldLoads();
 
             yield return TaskTestUtility.Await(cancelledTask);
-            yield return TaskTestUtility.AwaitSuccess(waitingTask);
 
             Assert.IsTrue(TaskTestUtility.WasCancelled(cancelledTask));
+            Assert.IsFalse(waitingTask.IsCompleted);
+
+            Loader.CompleteHeldLoads();
+            yield return TaskTestUtility.AwaitSuccess(waitingTask);
+
             Assert.IsNotNull(waitingTask.Result);
             Assert.AreEqual(1, Loader.InstantiateCount);
             Assert.AreEqual(0, Loader.ReleaseCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Load_EveryCallerCancelled_LoadsTheScreenHiddenWhenItArrives()
+        {
+            AddScreen("A");
+            Loader.HoldLoads = true;
+
+            using var firstTokenSource = new CancellationTokenSource();
+            using var secondTokenSource = new CancellationTokenSource();
+
+            var firstTask = Service.LoadScreenAsync("A", firstTokenSource.Token);
+            var secondTask = Service.LoadScreenAsync("A", secondTokenSource.Token);
+
+            firstTokenSource.Cancel();
+            secondTokenSource.Cancel();
+
+            yield return TaskTestUtility.Await(firstTask);
+            yield return TaskTestUtility.Await(secondTask);
+
+            Assert.IsTrue(TaskTestUtility.WasCancelled(firstTask));
+            Assert.IsTrue(TaskTestUtility.WasCancelled(secondTask));
+
+            Loader.CompleteHeldLoads();
+            yield return null;
+
+            var getTask = Service.GetScreenAsync<TestScreen>("A");
+            yield return TaskTestUtility.AwaitSuccess(getTask);
+
+            var screenObject = GameObjectOf(getTask.Result);
+
+            Assert.IsFalse(getTask.Result.IsVisible);
+            Assert.AreEqual(InactiveRoot, screenObject.transform.parent);
+            Assert.IsFalse(screenObject.activeSelf);
+            Assert.AreEqual(1, Loader.InstantiateCount);
+            Assert.AreEqual(0, Loader.ReleaseCount);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator Load_WithoutACancellationToken_WaitsForTheLoad()
+        {
+            AddScreen("A");
+            Loader.HoldLoads = true;
+
+            var firstTask = Service.LoadScreenAsync("A");
+            var secondTask = Service.GetScreenAsync<TestScreen>("A");
+
+            yield return null;
+
+            Assert.IsFalse(firstTask.IsCompleted);
+            Assert.IsFalse(secondTask.IsCompleted);
+
+            Loader.CompleteHeldLoads();
+            yield return TaskTestUtility.AwaitSuccess(firstTask);
+            yield return TaskTestUtility.AwaitSuccess(secondTask);
+
+            Assert.IsNotNull(firstTask.Result);
+            Assert.AreSame(firstTask.Result, secondTask.Result);
+            Assert.AreEqual(1, Loader.InstantiateCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Show_CancelledDuringTheLoad_EndsAtOnceAndDoesNotShowTheScreenWhenItArrives()
+        {
+            AddScreen("A");
+            Loader.HoldLoads = true;
+
+            using var cancellationTokenSource = new CancellationTokenSource();
+
+            var showTask = Service.ShowScreenAsync("A", TransitionStyle.Animated, cancellationTokenSource.Token);
+
+            cancellationTokenSource.Cancel();
+            yield return TaskTestUtility.Await(showTask);
+
+            Assert.IsTrue(TaskTestUtility.WasCancelled(showTask));
+
+            Loader.CompleteHeldLoads();
+            yield return null;
+
+            var getTask = Service.GetScreenAsync<TestScreen>("A");
+            yield return TaskTestUtility.AwaitSuccess(getTask);
+
+            Assert.IsFalse(getTask.Result.IsVisible);
+            Assert.IsEmpty(getTask.Result.Calls);
+            Assert.AreEqual(InactiveRoot, GameObjectOf(getTask.Result).transform.parent);
+            Assert.AreEqual(1, Loader.InstantiateCount);
+            Assert.AreEqual(0, Loader.ReleaseCount);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator ShowSubscreen_CancelledDuringTheSubscreenLoad_EndsAtOnceAndLeavesTheParentTrackingUntouched()
+        {
+            AddParent("Parent");
+            AddScreen("Other");
+            AddScreen("Sub");
+
+            var parentTask = Service.ShowScreenAsync("Parent");
+            yield return TaskTestUtility.AwaitSuccess(parentTask);
+
+            var otherTask = Service.ShowSubscreenAsync("Parent", "Other");
+            yield return TaskTestUtility.AwaitSuccess(otherTask);
+
+            Loader.HoldLoads = true;
+
+            using var cancellationTokenSource = new CancellationTokenSource();
+
+            var subscreenTask = Service.ShowSubscreenAsync("Parent", "Sub", TransitionStyle.Animated,
+                cancellationTokenSource.Token);
+
+            cancellationTokenSource.Cancel();
+            yield return TaskTestUtility.Await(subscreenTask);
+
+            Assert.IsTrue(TaskTestUtility.WasCancelled(subscreenTask));
+
+            Loader.CompleteHeldLoads();
+            yield return null;
+
+            var getTask = Service.GetScreenAsync<TestScreen>("Sub");
+            yield return TaskTestUtility.AwaitSuccess(getTask);
+
+            Assert.IsFalse(getTask.Result.IsVisible);
+            Assert.IsTrue(otherTask.Result.IsVisible);
+
+            var results = new List<ScreenData>();
+            Service.GetData(results);
+
+            Assert.AreEqual("Parent", results.Find(data => data.Key == "Other").ParentKey);
+            Assert.IsNull(results.Find(data => data.Key == "Sub").ParentKey);
+
+            var hideTask = Service.HideSubscreenAsync("Parent");
+            yield return TaskTestUtility.AwaitSuccess(hideTask);
+
+            Assert.IsFalse(otherTask.Result.IsVisible);
+            Assert.AreEqual(0, Loader.ReleaseCount);
+            LogAssert.NoUnexpectedReceived();
         }
 
         [UnityTest]
@@ -232,7 +374,7 @@ namespace AngryKoala.UI.Tests
         }
 
         [UnityTest]
-        public IEnumerator ShowSubscreen_ParentHiddenWhileTheSubscreenLoads_LogsErrorAndReturnsNull()
+        public IEnumerator ShowSubscreen_ParentHiddenWhileTheSubscreenLoads_ReturnsTheLoadedSubscreenQuietly()
         {
             AddParent("Parent");
             AddScreen("Sub");
@@ -247,13 +389,142 @@ namespace AngryKoala.UI.Tests
             var hideTask = Service.HideScreenAsync("Parent");
             yield return TaskTestUtility.AwaitSuccess(hideTask);
 
-            LogAssert.Expect(LogType.Error, new Regex("screen 'Parent' is not visible"));
+            Loader.CompleteHeldLoads();
+            yield return TaskTestUtility.AwaitSuccess(subscreenTask);
+
+            Assert.IsNotNull(subscreenTask.Result);
+            Assert.IsFalse(subscreenTask.Result.IsVisible);
+            Assert.AreEqual(0, Loader.ReleaseCount);
+            Assert.AreEqual(2, Loader.LiveInstances.Count);
+
+            var results = new List<ScreenData>();
+            Service.GetData(results);
+
+            Assert.IsNull(results.Find(data => data.Key == "Sub").ParentKey);
+
+            var hideSubscreenTask = Service.HideSubscreenAsync("Parent");
+            yield return TaskTestUtility.AwaitSuccess(hideSubscreenTask);
+
+            Assert.IsFalse(subscreenTask.Result.IsVisible);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator ShowSubscreen_ParentUnloadedWhileTheSubscreenLoads_ReturnsTheLoadedSubscreenQuietly()
+        {
+            AddParent("Parent");
+            AddScreen("Sub");
+
+            var parentTask = Service.ShowScreenAsync("Parent");
+            yield return TaskTestUtility.AwaitSuccess(parentTask);
+
+            Loader.HoldLoads = true;
+
+            var subscreenTask = Service.ShowSubscreenAsync("Parent", "Sub");
+
+            var unloadTask = Service.UnloadScreenAsync("Parent");
+            yield return TaskTestUtility.AwaitSuccess(unloadTask);
 
             Loader.CompleteHeldLoads();
             yield return TaskTestUtility.AwaitSuccess(subscreenTask);
 
-            Assert.IsNull(subscreenTask.Result);
+            Assert.IsNotNull(subscreenTask.Result);
+            Assert.IsFalse(subscreenTask.Result.IsVisible);
+            Assert.AreEqual(1, Loader.ReleaseCount);
+            Assert.AreEqual(1, Loader.LiveInstances.Count);
+
+            var results = new List<ScreenData>();
+            Service.GetData(results);
+
+            Assert.IsNull(results.Find(data => data.Key == "Sub").ParentKey);
+
+            var hideSubscreenTask = Service.HideSubscreenAsync("Parent");
+            yield return TaskTestUtility.AwaitSuccess(hideSubscreenTask);
+
+            Assert.IsFalse(subscreenTask.Result.IsVisible);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator ShowSubscreen_ParentHiddenWhilePreviousSubscreenHides_ReturnsTheLoadedSubscreenQuietly()
+        {
+            AddParent("Parent");
+            AddScreen("SubA");
+            AddScreen("SubB");
+
+            var parentTask = Service.ShowScreenAsync("Parent");
+            yield return TaskTestUtility.AwaitSuccess(parentTask);
+
+            var firstTask = Service.ShowSubscreenAsync("Parent", "SubA");
+            yield return TaskTestUtility.AwaitSuccess(firstTask);
+
+            Task parentHideTask = null;
+            firstTask.Result.AfterScreenHide += _ => parentHideTask = Service.HideScreenAsync("Parent",
+                ScreenHideBehaviour.Deactivate, TransitionStyle.Instant);
+
+            var secondTask = Service.ShowSubscreenAsync("Parent", "SubB");
+            yield return TaskTestUtility.AwaitSuccess(secondTask);
+
+            Assert.IsNotNull(parentHideTask);
+            yield return TaskTestUtility.AwaitSuccess(parentHideTask);
+
+            Assert.IsNotNull(secondTask.Result);
+            Assert.IsFalse(secondTask.Result.IsVisible);
+            Assert.IsFalse(firstTask.Result.IsVisible);
+            Assert.IsFalse(parentTask.Result.IsVisible);
+            AssertNoSubscreenTracked();
+
+            var hideSubscreenTask = Service.HideSubscreenAsync("Parent");
+            yield return TaskTestUtility.AwaitSuccess(hideSubscreenTask);
+
+            Assert.IsFalse(secondTask.Result.IsVisible);
             Assert.AreEqual(0, Loader.ReleaseCount);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator ShowSubscreen_ParentUnloadedWhilePreviousSubscreenHides_ReturnsTheLoadedSubscreenQuietly()
+        {
+            AddParent("Parent");
+            AddScreen("SubA");
+            AddScreen("SubB");
+
+            var parentTask = Service.ShowScreenAsync("Parent");
+            yield return TaskTestUtility.AwaitSuccess(parentTask);
+
+            var firstTask = Service.ShowSubscreenAsync("Parent", "SubA");
+            yield return TaskTestUtility.AwaitSuccess(firstTask);
+
+            Task parentUnloadTask = null;
+            firstTask.Result.AfterScreenHide += _ => parentUnloadTask = Service.UnloadScreenAsync("Parent");
+
+            var secondTask = Service.ShowSubscreenAsync("Parent", "SubB");
+            yield return TaskTestUtility.AwaitSuccess(secondTask);
+
+            Assert.IsNotNull(parentUnloadTask);
+            yield return TaskTestUtility.AwaitSuccess(parentUnloadTask);
+
+            Assert.IsNotNull(secondTask.Result);
+            Assert.IsFalse(secondTask.Result.IsVisible);
+            Assert.IsFalse(firstTask.Result.IsVisible);
+            AssertNoSubscreenTracked();
+
+            var hideSubscreenTask = Service.HideSubscreenAsync("Parent");
+            yield return TaskTestUtility.AwaitSuccess(hideSubscreenTask);
+
+            Assert.IsFalse(secondTask.Result.IsVisible);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        private void AssertNoSubscreenTracked()
+        {
+            var results = new List<ScreenData>();
+            Service.GetData(results);
+
+            foreach (var data in results)
+            {
+                Assert.IsNull(data.ParentKey, $"'{data.Key}' is still tracked under '{data.ParentKey}'.");
+            }
         }
 
         [UnityTest]

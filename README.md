@@ -273,14 +273,14 @@ public sealed class MenuController : MonoBehaviour
 **Setup and errors**
 
 - `ArgumentException` is thrown for a key that is null or whitespace, and by `ShowSubscreenAsync` when both keys are the same. `OperationCanceledException` is thrown when a call's token is cancelled.
-- A setup mistake logs one error and the call returns `null`. This covers an unknown key, a failed load, a prefab without a `UIScreen`, a screen that is not the requested type, a subscreen whose parent is not loaded, not visible or without a Subscreen Root, and a missing registry or root.
+- A setup mistake logs one error and the call returns `null`. This covers an unknown key, a failed load, a prefab without a `UIScreen`, a screen that is not the requested type, a subscreen whose parent is not loaded, not visible or without a Subscreen Root when the call is made, and a missing registry or root.
 - After the service is destroyed, calls end quietly.
 - A `null` result means a setup mistake, and the console says which one. Fix the setup; do not guard every call.
 
 **Loading**
 
 - Loads for one key are shared. Two calls for the same key create one instance.
-- A load is not cancelled by one caller's token. That caller gets the cancellation when the load finishes, and the screen stays loaded.
+- A load is not cancelled by one caller's token. That caller's call ends with `OperationCanceledException` at once; the load goes on, other callers still get the screen, and the screen stays loaded.
 - `LoadScreenAsync` on a loaded screen leaves it as it is. `GetScreenAsync` is the same operation.
 - A hide or unload issued while a show is still loading wins. The show returns the loaded screen without showing it. An unload makes the show return `null`.
 
@@ -301,6 +301,7 @@ public sealed class MenuController : MonoBehaviour
 - `ShowSubscreenAsync` takes the parent's key and the subscreen's key. `HideSubscreenAsync` takes the parent's key.
 - A subscreen closes itself with `HideScreenAsync` and its own key.
 - Hiding or unloading a parent hides or unloads its subscreen.
+- If the parent stops being showable (hidden, unloaded or destroyed) before its subscreen can be shown, nothing is logged. The subscreen is loaded and not shown, and the call returns it.
 - A parent shown again does not bring its subscreen back.
 - A screen cannot be its own subscreen. Showing a parent inside its own subscreen is refused with an error.
 
@@ -347,7 +348,7 @@ public sealed class MenuController : MonoBehaviour
 
 The module has Edit Mode tests in `Assets/UI/Tests/Editor` for the registry, its validator, the button context menu and the UI Inspector. They have 47 tests.
 
-It has Play Mode tests in `Assets/UI/Tests/Runtime`, grouped as `Elements`, `Screens`, `Service` and `Utilities`. They have 149 tests. The service tests load screens through `TestScreenLoader`, so they need no Addressables content.
+It has Play Mode tests in `Assets/UI/Tests/Runtime`, grouped as `Elements`, `Screens`, `Service` and `Utilities`. They have 156 tests. The service tests load screens through `TestScreenLoader`, so they need no Addressables content.
 
 Run them from the Test Runner, or filter them by `AngryKoala.UI.Tests`.
 

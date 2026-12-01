@@ -47,6 +47,14 @@ namespace AngryKoala.UI
             }
         }
 
+        private enum ParentStatus
+        {
+            Showable,
+            NotLoaded,
+            NotVisible,
+            NoSubscreenRoot
+        }
+
         private sealed class PendingLoad
         {
             private readonly TaskCompletionSource<ScreenEntry> _completionSource = new();
@@ -357,9 +365,14 @@ namespace AngryKoala.UI
 
             var subscreenEntry = await LoadEntryAsync(subscreenKey, cancellationToken);
 
-            if (subscreenEntry == null || !TryGetShowableParent(parentKey, subscreenKey, out var parentEntry))
+            if (subscreenEntry == null)
             {
                 return null;
+            }
+
+            if (GetParentStatus(parentKey, out var parentEntry) != ParentStatus.Showable)
+            {
+                return subscreenEntry.Screen;
             }
 
             if (parentEntry.Instance.transform.IsChildOf(subscreenEntry.Instance.transform))
@@ -383,9 +396,14 @@ namespace AngryKoala.UI
                 await HideScreenInternal(trackedSubscreenKey, ScreenHideBehaviour.Deactivate,
                     TransitionStyle.Instant, CancellationToken.None);
 
-                if (!IsCurrent(subscreenEntry) || !TryGetShowableParent(parentKey, subscreenKey, out parentEntry))
+                if (!IsCurrent(subscreenEntry))
                 {
                     return null;
+                }
+
+                if (GetParentStatus(parentKey, out parentEntry) != ParentStatus.Showable)
+                {
+                    return subscreenEntry.Screen;
                 }
             }
 
@@ -436,7 +454,7 @@ namespace AngryKoala.UI
                 return null;
             }
 
-            var entry = await pendingLoad.Completion;
+            var entry = await WaitAsync(pendingLoad.Completion, cancellationToken);
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -618,28 +636,42 @@ namespace AngryKoala.UI
 
         private bool TryGetShowableParent(string parentKey, string subscreenKey, out ScreenEntry parentEntry)
         {
+            var parentStatus = GetParentStatus(parentKey, out parentEntry);
+
+            switch (parentStatus)
+            {
+                case ParentStatus.NotLoaded:
+                    Debug.LogError(
+                        $"Cannot show subscreen '{subscreenKey}': screen '{parentKey}' is not loaded.", this);
+                    break;
+
+                case ParentStatus.NotVisible:
+                    Debug.LogError(
+                        $"Cannot show subscreen '{subscreenKey}': screen '{parentKey}' is not visible.", this);
+                    break;
+
+                case ParentStatus.NoSubscreenRoot:
+                    Debug.LogError(
+                        $"Cannot show subscreen '{subscreenKey}': screen '{parentKey}' has no Subscreen Root.", this);
+                    break;
+            }
+
+            return parentStatus == ParentStatus.Showable;
+        }
+
+        private ParentStatus GetParentStatus(string parentKey, out ScreenEntry parentEntry)
+        {
             if (!TryGetEntry(parentKey, out parentEntry))
             {
-                Debug.LogError(
-                    $"Cannot show subscreen '{subscreenKey}': screen '{parentKey}' is not loaded.", this);
-                return false;
+                return ParentStatus.NotLoaded;
             }
 
             if (!parentEntry.Screen.IsVisible)
             {
-                Debug.LogError(
-                    $"Cannot show subscreen '{subscreenKey}': screen '{parentKey}' is not visible.", this);
-                return false;
+                return ParentStatus.NotVisible;
             }
 
-            if (parentEntry.Screen.SubscreenRoot == null)
-            {
-                Debug.LogError(
-                    $"Cannot show subscreen '{subscreenKey}': screen '{parentKey}' has no Subscreen Root.", this);
-                return false;
-            }
-
-            return true;
+            return parentEntry.Screen.SubscreenRoot == null ? ParentStatus.NoSubscreenRoot : ParentStatus.Showable;
         }
 
         private Task ShowEntryAsync(ScreenEntry entry, Transform parent, TransitionStyle transitionStyle,
@@ -844,6 +876,35 @@ namespace AngryKoala.UI
         private static void RegisterHideRequest(Dictionary<string, int> hideCounts, string key)
         {
             hideCounts[key] = GetHideCount(hideCounts, key) + 1;
+        }
+
+        private static Task<TResult> WaitAsync<TResult>(Task<TResult> task, CancellationToken cancellationToken)
+        {
+            if (task.IsCompleted || !cancellationToken.CanBeCanceled)
+            {
+                return task;
+            }
+
+            return WaitUntilCancelledAsync(task, cancellationToken);
+        }
+
+        private static async Task<TResult> WaitUntilCancelledAsync<TResult>(Task<TResult> task,
+            CancellationToken cancellationToken)
+        {
+            var cancellationSource = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            using (cancellationToken.Register(
+                       static state => ((TaskCompletionSource<bool>)state).TrySetResult(true), cancellationSource))
+            {
+                var completedTask = await Task.WhenAny(task, cancellationSource.Task);
+
+                if (!ReferenceEquals(completedTask, task))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                return await task;
+            }
         }
 
         private static void ValidateRequest(string key, string parameterName, CancellationToken cancellationToken)
