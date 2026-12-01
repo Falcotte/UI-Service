@@ -1,35 +1,32 @@
-using System;
 using AngryKoala.Services;
-using AngryKoala.UI;
 using UnityEngine;
 
-public class Subscreen : UIScreen
+namespace AngryKoala.UI.Demo
 {
-    [SerializeField] private UIButton _closeButton;
-
-    private IUIService _uiService;
-
-    private void OnEnable()
+    public sealed class Subscreen : FadeScreen
     {
-        _uiService = ServiceLocator.Get<IUIService>();
+        [SerializeField] private UIButton _closeButton;
 
-        _closeButton.OnClickEvent.AddListener(CloseScreen);
-    }
+        private IUIService _uiService;
 
-    private void OnDisable()
-    {
-        _closeButton.OnClickEvent.RemoveListener(CloseScreen);
-    }
+        private void OnEnable()
+        {
+            _closeButton.OnClickEvent.AddListener(CloseScreen);
+        }
 
-    private async void CloseScreen()
-    {
-        try
+        private void OnDisable()
+        {
+            _closeButton.OnClickEvent.RemoveListener(CloseScreen);
+        }
+
+        private void Start()
+        {
+            _uiService = ServiceLocator.Get<IUIService>();
+        }
+
+        private async void CloseScreen()
         {
             await _uiService.HideScreenAsync(ScreenKey);
-        }
-        catch (Exception exception)
-        {
-            Debug.LogException(exception);
         }
     }
 }

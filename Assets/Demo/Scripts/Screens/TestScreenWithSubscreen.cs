@@ -1,68 +1,53 @@
-using System;
 using AngryKoala.Services;
-using AngryKoala.UI;
 using UnityEngine;
 
-public class TestScreenWithSubscreen : UIScreen
+namespace AngryKoala.UI.Demo
 {
-    [SerializeField] private UIButton _openSubscreenButton;
-    [SerializeField] private UIButton _closeSubscreenButton;
-
-    [SerializeField] private UIButton _closeButton;
-
-    private IUIService _uiService;
-
-    private void OnEnable()
+    public sealed class TestScreenWithSubscreen : FadeScreen
     {
-        _uiService = ServiceLocator.Get<IUIService>();
+        [SerializeField] private UIButton _openSubscreenButton;
+        [SerializeField] private UIButton _closeSubscreenButton;
 
-        _openSubscreenButton.OnClickEvent.AddListener(OpenSubscreen);
-        _closeSubscreenButton.OnClickEvent.AddListener(CloseSubscreen);
+        [SerializeField] private UIButton _closeButton;
 
-        _closeButton.OnClickEvent.AddListener(CloseScreen);
-    }
+        private IUIService _uiService;
 
-    private void OnDisable()
-    {
-        _openSubscreenButton.OnClickEvent.RemoveListener(OpenSubscreen);
-        _closeSubscreenButton.OnClickEvent.RemoveListener(CloseSubscreen);
+        private const string _testSubscreenKey = "TestSubscreen";
 
-        _closeButton.OnClickEvent.RemoveListener(CloseScreen);
-    }
-
-    private async void OpenSubscreen()
-    {
-        try
+        private void OnEnable()
         {
-            await _uiService.ShowSubscreenAsync(ScreenKey, "TestSubscreen");
-        }
-        catch (Exception exception)
-        {
-            Debug.LogException(exception);
-        }
-    }
+            _openSubscreenButton.OnClickEvent.AddListener(OpenSubscreen);
+            _closeSubscreenButton.OnClickEvent.AddListener(CloseSubscreen);
 
-    private async void CloseSubscreen()
-    {
-        try
+            _closeButton.OnClickEvent.AddListener(CloseScreen);
+        }
+
+        private void OnDisable()
+        {
+            _openSubscreenButton.OnClickEvent.RemoveListener(OpenSubscreen);
+            _closeSubscreenButton.OnClickEvent.RemoveListener(CloseSubscreen);
+
+            _closeButton.OnClickEvent.RemoveListener(CloseScreen);
+        }
+
+        private void Start()
+        {
+            _uiService = ServiceLocator.Get<IUIService>();
+        }
+
+        private async void OpenSubscreen()
+        {
+            await _uiService.ShowSubscreenAsync(ScreenKey, _testSubscreenKey);
+        }
+
+        private async void CloseSubscreen()
         {
             await _uiService.HideSubscreenAsync(ScreenKey);
         }
-        catch (Exception exception)
-        {
-            Debug.LogException(exception);
-        }
-    }
 
-    private async void CloseScreen()
-    {
-        try
+        private async void CloseScreen()
         {
             await _uiService.HideScreenAsync(ScreenKey);
-        }
-        catch (Exception exception)
-        {
-            Debug.LogException(exception);
         }
     }
 }

@@ -1,35 +1,32 @@
-using System;
 using AngryKoala.Services;
-using AngryKoala.UI;
 using UnityEngine;
 
-public class TestScreen : UIScreen
+namespace AngryKoala.UI.Demo
 {
-    [SerializeField] private UIButton _closeButton;
-    
-    private IUIService _uiService;
-    
-    private void OnEnable()
+    public sealed class TestScreen : FadeScreen
     {
-        _uiService = ServiceLocator.Get<IUIService>();
-        
-        _closeButton.OnClickEvent.AddListener(CloseScreen);
-    }
+        [SerializeField] private UIButton _closeButton;
 
-    private void OnDisable()
-    {
-        _closeButton.OnClickEvent.RemoveListener(CloseScreen);
-    }
+        private IUIService _uiService;
 
-    private async void CloseScreen()
-    {
-        try
+        private void OnEnable()
+        {
+            _closeButton.OnClickEvent.AddListener(CloseScreen);
+        }
+
+        private void OnDisable()
+        {
+            _closeButton.OnClickEvent.RemoveListener(CloseScreen);
+        }
+
+        private void Start()
+        {
+            _uiService = ServiceLocator.Get<IUIService>();
+        }
+
+        private async void CloseScreen()
         {
             await _uiService.HideScreenAsync(ScreenKey);
-        }
-        catch (Exception exception)
-        {
-            Debug.LogException(exception);
         }
     }
 }

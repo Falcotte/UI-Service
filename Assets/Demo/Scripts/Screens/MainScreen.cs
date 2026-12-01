@@ -1,51 +1,51 @@
-using System;
 using AngryKoala.Services;
-using AngryKoala.UI;
 using UnityEngine;
 
-public class MainScreen : UIScreen
+namespace AngryKoala.UI.Demo
 {
-    [SerializeField] private UIButton _openTestScreenButton;
-    [SerializeField] private UIButton _openTestScreenWithSubscreenButton;
-
-    private IUIService _uiService;
-
-    private void OnEnable()
+    public sealed class MainScreen : FadeScreen
     {
-        _uiService = ServiceLocator.Get<IUIService>();
+        [SerializeField] private UIButton _openTestScreenButton;
+        [SerializeField] private UIButton _openTestScreenWithSubscreenButton;
 
-        _openTestScreenButton.OnClickEvent.AddListener(OpenTestScreen);
-        _openTestScreenWithSubscreenButton.OnClickEvent.AddListener(OpenTestScreenWithSubscreen);
-    }
+        private IUIService _uiService;
 
-    private void OnDisable()
-    {
-        _openTestScreenButton.OnClickEvent.RemoveListener(OpenTestScreen);
-        _openTestScreenWithSubscreenButton.OnClickEvent.RemoveListener(OpenTestScreenWithSubscreen);
-    }
+        private const string _testScreenKey = "TestScreen";
+        private const string _testScreenWithSubscreenKey = "TestScreenWithSubscreen";
+        private const string _testSubscreenKey = "TestSubscreen";
 
-    private async void OpenTestScreen()
-    {
-        try
+        private void OnEnable()
         {
-            await _uiService.ShowScreenAsync("TestScreen");
+            _openTestScreenButton.OnClickEvent.AddListener(OpenTestScreen);
+            _openTestScreenWithSubscreenButton.OnClickEvent.AddListener(OpenTestScreenWithSubscreen);
         }
-        catch (Exception exception)
-        {
-            Debug.LogException(exception);
-        }
-    }
 
-    private async void OpenTestScreenWithSubscreen()
-    {
-        try
+        private void OnDisable()
         {
-            await _uiService.ShowScreenAsync("TestScreenWithSubscreen");
-            await _uiService.ShowSubscreenAsync("TestScreenWithSubscreen", "TestSubscreen");
+            _openTestScreenButton.OnClickEvent.RemoveListener(OpenTestScreen);
+            _openTestScreenWithSubscreenButton.OnClickEvent.RemoveListener(OpenTestScreenWithSubscreen);
         }
-        catch (Exception exception)
+
+        private void Start()
         {
-            Debug.LogException(exception);
+            _uiService = ServiceLocator.Get<IUIService>();
+        }
+
+        private async void OpenTestScreen()
+        {
+            await _uiService.ShowScreenAsync(_testScreenKey);
+        }
+
+        private async void OpenTestScreenWithSubscreen()
+        {
+            var screen = await _uiService.ShowScreenAsync(_testScreenWithSubscreenKey);
+
+            if (screen == null)
+            {
+                return;
+            }
+
+            await _uiService.ShowSubscreenAsync(_testScreenWithSubscreenKey, _testSubscreenKey);
         }
     }
 }
