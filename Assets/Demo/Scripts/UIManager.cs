@@ -1,20 +1,24 @@
 using AngryKoala.Services;
-using AngryKoala.UI;
 using UnityEngine;
 
-public class UIManager : MonoBehaviour
+namespace AngryKoala.UI.Demo
 {
-    private IUIService _uiService;
-
-    private void Start()
+    public sealed class UIManager : MonoBehaviour
     {
-        _uiService = ServiceLocator.Get<IUIService>();
+        private IUIService _uiService;
 
-        ShowHomeScreen();
-    }
+        private const string _mainScreenKey = "Main";
 
-    private async void ShowHomeScreen()
-    {
-        await _uiService.ShowScreenAsync("Main");
+        private void Start()
+        {
+            _uiService = ServiceLocator.Get<IUIService>();
+
+            ShowMainScreen();
+        }
+
+        private async void ShowMainScreen()
+        {
+            await _uiService.ShowScreenAsync(_mainScreenKey);
+        }
     }
 }

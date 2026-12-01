@@ -85,6 +85,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1748428294863413155}
   - component: {fileID: 3420815866007890252}
+  - component: {fileID: 923285188530272025}
   m_Layer: 5
   m_Name: TestSubscreen
   m_TagString: Untagged
@@ -126,7 +127,21 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _subscreenRoot: {fileID: 0}
+  _fadeInDuration: 0.2
+  _fadeOutDuration: 0.2
   _closeButton: {fileID: 2441162686312768857}
+--- !u!225 &923285188530272025
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2665962534471453434}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1001 &107710938129847924
 PrefabInstance:
   m_ObjectHideFlags: 0

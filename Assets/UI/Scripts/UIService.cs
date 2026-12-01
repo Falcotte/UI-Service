@@ -4,8 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using AngryKoala.Services;
 using UnityEngine;
-using UnityEngine.AddressableAssets;
-using UnityEngine.ResourceManagement.AsyncOperations;
 
 namespace AngryKoala.UI
 {
@@ -18,420 +16,146 @@ namespace AngryKoala.UI
 
         [SerializeField] private ScreenRegistry _screenRegistry;
 
-        private readonly Dictionary<string, ScreenData> _loadedScreensByScreenKey = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, IScreen> _activeSubscreensByScreenKey = new(StringComparer.Ordinal);
+        internal ScreenRegistry Registry => _screenRegistry;
 
-        private Transform ActiveRoot => _screenRoot != null ? _screenRoot : _activeCanvas.transform;
+        private readonly Dictionary<string, ScreenEntry> _entriesByScreenKey = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, PendingLoad> _pendingLoadsByScreenKey = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _activeSubscreenKeysByParentKey = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _screenHideCountsByScreenKey = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _subscreenHideCountsByParentKey = new(StringComparer.Ordinal);
+
+        private IScreenLoader _screenLoader = new AddressablesScreenLoader();
+
+        private bool _isDestroyed;
+
+        private bool IsDestroyed => _isDestroyed || this == null;
+
+        private sealed class ScreenEntry
+        {
+            public string Key { get; }
+            public string Address { get; }
+            public UIScreen Screen { get; }
+            public GameObject Instance { get; }
+            public ScreenHideBehaviour? RequestedHideBehaviour { get; set; }
+
+            public ScreenEntry(string key, string address, UIScreen screen, GameObject instance)
+            {
+                Key = key;
+                Address = address;
+                Screen = screen;
+                Instance = instance;
+            }
+        }
+
+        private enum ParentStatus
+        {
+            Showable,
+            NotLoaded,
+            NotVisible,
+            NoSubscreenRoot
+        }
+
+        private sealed class PendingLoad
+        {
+            private readonly TaskCompletionSource<ScreenEntry> _completionSource = new();
+
+            public string Address { get; }
+            public Task<ScreenEntry> Completion => _completionSource.Task;
+            public bool IsInvalidated { get; set; }
+
+            public PendingLoad(string address)
+            {
+                Address = address;
+            }
+
+            public void Complete(ScreenEntry entry)
+            {
+                _completionSource.TrySetResult(entry);
+            }
+        }
 
         protected override void Awake()
         {
             base.Awake();
 
-            if (_activeCanvas == null)
+            if (ServiceLocator.TryGet<IUIService>(out var registeredService) &&
+                !ReferenceEquals(registeredService, this))
             {
-                throw new InvalidOperationException(
-                    "ActiveCanvas reference is not assigned. Assign a Canvas in the inspector.");
-            }
-        }
-
-        public Task<IScreen> LoadScreenAsync(string screenKey, CancellationToken cancellationToken = default)
-        {
-            return LoadScreenAsync<IScreen>(screenKey, cancellationToken);
-        }
-
-        public async Task<TScreen> LoadScreenAsync<TScreen>(string screenKey,
-            CancellationToken cancellationToken = default) where TScreen : class, IScreen
-        {
-            if (string.IsNullOrWhiteSpace(screenKey))
-            {
-                throw new ArgumentException("Screen key cannot be null or whitespace.", nameof(screenKey));
+                Debug.LogError(
+                    $"{nameof(UIService)} on '{name}' must not be used: another {nameof(UIService)} is registered.",
+                    this);
             }
 
-            if (_loadedScreensByScreenKey.TryGetValue(screenKey, out ScreenData loadedScreenData))
+            ValidateReferences();
+        }
+
+        private void ValidateReferences()
+        {
+            if (_activeCanvas == null && _screenRoot == null)
             {
-                if (loadedScreenData.Instance != null && loadedScreenData.Instance.activeSelf)
-                {
-                    loadedScreenData.Instance.SetActive(false);
-                }
-
-                if (loadedScreenData.Screen is TScreen typedScreen)
-                {
-                    return typedScreen;
-                }
-
-                if (loadedScreenData.Instance != null)
-                {
-                    TScreen foundScreen = loadedScreenData.Instance.GetComponentInChildren<TScreen>(true);
-                    if (foundScreen != null)
-                    {
-                        return foundScreen;
-                    }
-                }
-
-                throw new InvalidOperationException(
-                    $"Loaded screen {screenKey} does not contain a component of type {typeof(TScreen).Name}.");
+                Debug.LogError(
+                    $"{nameof(UIService)} on '{name}' has neither an Active Canvas nor a Screen Root assigned.", this);
             }
 
             if (_screenRegistry == null)
             {
-                throw new InvalidOperationException("ScreenRegistry is not assigned on UIService.");
+                Debug.LogError($"{nameof(UIService)} on '{name}' has no Screen Registry assigned.", this);
             }
+        }
 
-            if (!_screenRegistry.TryGetAddress(screenKey, out string address) || string.IsNullOrWhiteSpace(address))
-            {
-                throw new KeyNotFoundException($"No Addressables address found for screen key {screenKey}.");
-            }
+        internal void SetScreenLoader(IScreenLoader screenLoader)
+        {
+            _screenLoader = screenLoader ?? throw new ArgumentNullException(nameof(screenLoader));
+        }
 
-            AsyncOperationHandle<GameObject> instantiateHandle =
-                Addressables.InstantiateAsync(address, _inactiveRoot);
+        internal void Configure(Canvas activeCanvas, Transform screenRoot, Transform inactiveRoot,
+            ScreenRegistry screenRegistry)
+        {
+            _activeCanvas = activeCanvas;
+            _screenRoot = screenRoot;
+            _inactiveRoot = inactiveRoot;
+            _screenRegistry = screenRegistry;
+        }
 
-            try
-            {
-                await instantiateHandle.Task;
+        public Task<IUIScreen> LoadScreenAsync(string screenKey, CancellationToken cancellationToken = default)
+        {
+            return LoadScreenAsync<IUIScreen>(screenKey, cancellationToken);
+        }
 
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    if (instantiateHandle.IsValid())
-                    {
-                        Addressables.ReleaseInstance(instantiateHandle);
-                    }
+        public async Task<TScreen> LoadScreenAsync<TScreen>(string screenKey,
+            CancellationToken cancellationToken = default) where TScreen : class, IUIScreen
+        {
+            ValidateRequest(screenKey, nameof(screenKey), cancellationToken);
 
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                GameObject instance = instantiateHandle.Result;
-
-                if (instance == null)
-                {
-                    if (instantiateHandle.IsValid())
-                    {
-                        Addressables.ReleaseInstance(instantiateHandle);
-                    }
-
-                    throw new InvalidOperationException(
-                        $"Failed to instantiate screen {screenKey} from address {address}.");
-                }
-
-                if (instance.activeSelf)
-                {
-                    instance.SetActive(false);
-                }
-
-                IScreen screen = instance.GetComponentInChildren<IScreen>(true);
-
-                if (screen == null)
-                {
-                    if (instantiateHandle.IsValid())
-                    {
-                        Addressables.ReleaseInstance(instantiateHandle);
-                    }
-
-                    throw new InvalidOperationException(
-                        $"Instantiated prefab for {screenKey} does not contain a component implementing IScreen.");
-                }
-
-                screen.Initialize(screenKey);
-
-                ScreenData screenData = new ScreenData(screenKey, address, screen, instance, instantiateHandle);
-                _loadedScreensByScreenKey[screenKey] = screenData;
-
-                if (screen is TScreen typed)
-                {
-                    return typed;
-                }
-
-                TScreen found = instance.GetComponentInChildren<TScreen>(true);
-                if (found != null)
-                {
-                    return found;
-                }
-
-                throw new InvalidOperationException(
-                    $"Loaded screen {screenKey} does not contain a component of type {typeof(TScreen).Name}.");
-            }
-            catch (Exception exception)
-            {
-                if (instantiateHandle.IsValid())
-                {
-                    Addressables.ReleaseInstance(instantiateHandle);
-                }
-
-                Debug.LogException(exception);
-                throw;
-            }
+            return await LoadScreenInternal<TScreen>(screenKey, cancellationToken);
         }
 
         public async Task UnloadScreenAsync(string screenKey, CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrWhiteSpace(screenKey))
-            {
-                throw new ArgumentException("Screen key cannot be null or whitespace.", nameof(screenKey));
-            }
+            ValidateRequest(screenKey, nameof(screenKey), cancellationToken);
 
-            if (!_loadedScreensByScreenKey.TryGetValue(screenKey, out ScreenData screenData))
-            {
-                string screenKeyToClear = null;
-
-                foreach (KeyValuePair<string, IScreen> keyValuePair in _activeSubscreensByScreenKey)
-                {
-                    IScreen trackedSubscreen = keyValuePair.Value;
-
-                    if (trackedSubscreen != null &&
-                        string.Equals(trackedSubscreen.ScreenKey, screenKey, StringComparison.Ordinal))
-                    {
-                        screenKeyToClear = keyValuePair.Key;
-                        break;
-                    }
-                }
-
-                if (!string.IsNullOrEmpty(screenKeyToClear))
-                {
-                    _activeSubscreensByScreenKey.Remove(screenKeyToClear);
-                }
-
-                return;
-            }
-
-            if (_activeSubscreensByScreenKey.TryGetValue(screenKey, out IScreen activeSubscreen) &&
-                activeSubscreen != null)
-            {
-                _activeSubscreensByScreenKey.Remove(screenKey);
-
-                string subscreenScreenKey = activeSubscreen.ScreenKey;
-
-                if (!string.IsNullOrWhiteSpace(subscreenScreenKey) &&
-                    !string.Equals(subscreenScreenKey, screenKey, StringComparison.Ordinal) &&
-                    _loadedScreensByScreenKey.ContainsKey(subscreenScreenKey))
-                {
-                    try
-                    {
-                        await UnloadScreenAsync(subscreenScreenKey, cancellationToken);
-                    }
-                    catch (Exception exception)
-                    {
-                        Debug.LogException(exception);
-                    }
-                }
-            }
-            else
-            {
-                string screenKeyToClear = null;
-
-                foreach (KeyValuePair<string, IScreen> keyValuePair in _activeSubscreensByScreenKey)
-                {
-                    IScreen trackedSubscreen = keyValuePair.Value;
-
-                    if (trackedSubscreen != null &&
-                        string.Equals(trackedSubscreen.ScreenKey, screenKey, StringComparison.Ordinal))
-                    {
-                        screenKeyToClear = keyValuePair.Key;
-                        break;
-                    }
-                }
-
-                if (!string.IsNullOrEmpty(screenKeyToClear))
-                {
-                    _activeSubscreensByScreenKey.Remove(screenKeyToClear);
-                }
-            }
-
-            try
-            {
-                if (screenData.Instance != null && screenData.Instance.activeSelf)
-                {
-                    screenData.Instance.SetActive(false);
-                }
-
-                await Task.Yield();
-            }
-            finally
-            {
-                if (screenData.Handle.IsValid())
-                {
-                    Addressables.ReleaseInstance(screenData.Handle);
-                }
-
-                _loadedScreensByScreenKey.Remove(screenKey);
-            }
+            await UnloadScreenInternal(screenKey);
         }
 
-        public async Task<TScreen> GetScreenAsync<TScreen>(string screenKey,
-            CancellationToken cancellationToken = default) where TScreen : class, IScreen
+        public Task<TScreen> GetScreenAsync<TScreen>(string screenKey,
+            CancellationToken cancellationToken = default) where TScreen : class, IUIScreen
         {
-            if (string.IsNullOrWhiteSpace(screenKey))
-            {
-                throw new ArgumentException("Screen key cannot be null or whitespace.", nameof(screenKey));
-            }
-
-            if (_loadedScreensByScreenKey.TryGetValue(screenKey, out ScreenData loadedScreenData))
-            {
-                if (loadedScreenData.Screen is TScreen typedScreen)
-                {
-                    return typedScreen;
-                }
-
-                if (loadedScreenData.Instance != null)
-                {
-                    TScreen foundScreen = loadedScreenData.Instance.GetComponentInChildren<TScreen>(true);
-
-                    if (foundScreen != null)
-                    {
-                        return foundScreen;
-                    }
-                }
-
-                throw new InvalidOperationException(
-                    $"Loaded screen {screenKey} does not contain a component of type {typeof(TScreen).Name}.");
-            }
-
-            IScreen screen = await LoadScreenAsync(screenKey, cancellationToken);
-
-            if (screen is TScreen typed)
-            {
-                return typed;
-            }
-
-            if (_loadedScreensByScreenKey.TryGetValue(screenKey, out loadedScreenData) &&
-                loadedScreenData.Instance != null)
-            {
-                TScreen found = loadedScreenData.Instance.GetComponentInChildren<TScreen>(true);
-
-                if (found != null)
-                {
-                    return found;
-                }
-            }
-
-            throw new InvalidOperationException(
-                $"Loaded screen {screenKey} does not contain a component of type {typeof(TScreen).Name}.");
+            return LoadScreenAsync<TScreen>(screenKey, cancellationToken);
         }
 
-        public Task<IScreen> ShowScreenAsync(string screenKey,
+        public Task<IUIScreen> ShowScreenAsync(string screenKey,
             TransitionStyle transitionStyle = TransitionStyle.Animated, CancellationToken cancellationToken = default)
         {
-            return ShowScreenAsync<IScreen>(screenKey, transitionStyle, cancellationToken);
+            return ShowScreenAsync<IUIScreen>(screenKey, transitionStyle, cancellationToken);
         }
 
         public async Task<TScreen> ShowScreenAsync<TScreen>(string screenKey,
             TransitionStyle transitionStyle = TransitionStyle.Animated, CancellationToken cancellationToken = default)
-            where TScreen : class, IScreen
+            where TScreen : class, IUIScreen
         {
-            if (string.IsNullOrWhiteSpace(screenKey))
-            {
-                throw new ArgumentException("Screen key cannot be null or whitespace.", nameof(screenKey));
-            }
+            ValidateRequest(screenKey, nameof(screenKey), cancellationToken);
 
-            if (_loadedScreensByScreenKey.TryGetValue(screenKey, out ScreenData loadedScreenData))
-            {
-                if (loadedScreenData.Instance != null)
-                {
-                    loadedScreenData.Instance.transform.SetParent(ActiveRoot, false);
-                }
-
-                await loadedScreenData.Screen.ShowAsync(transitionStyle, cancellationToken);
-
-                if (loadedScreenData.Screen is TScreen typedScreen)
-                {
-                    return typedScreen;
-                }
-
-                if (loadedScreenData.Instance != null)
-                {
-                    TScreen foundScreen = loadedScreenData.Instance.GetComponentInChildren<TScreen>(true);
-                    if (foundScreen != null)
-                    {
-                        return foundScreen;
-                    }
-                }
-
-                throw new InvalidOperationException(
-                    $"Loaded screen {screenKey} does not contain a component of type {typeof(TScreen).Name}.");
-            }
-
-            if (_screenRegistry == null)
-            {
-                throw new InvalidOperationException("ScreenRegistry is not assigned on UIService.");
-            }
-
-            if (!_screenRegistry.TryGetAddress(screenKey, out string address) || string.IsNullOrWhiteSpace(address))
-            {
-                throw new KeyNotFoundException($"No Addressables address found for screen key {screenKey}.");
-            }
-
-            AsyncOperationHandle<GameObject> instantiateHandle = Addressables.InstantiateAsync(address, _inactiveRoot);
-
-            try
-            {
-                await instantiateHandle.Task;
-
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    if (instantiateHandle.IsValid())
-                    {
-                        Addressables.ReleaseInstance(instantiateHandle);
-                    }
-
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                GameObject instance = instantiateHandle.Result;
-
-                if (instance == null)
-                {
-                    if (instantiateHandle.IsValid())
-                    {
-                        Addressables.ReleaseInstance(instantiateHandle);
-                    }
-
-                    throw new InvalidOperationException(
-                        $"Failed to instantiate screen {screenKey} from address {address}.");
-                }
-
-                IScreen foundScreen = instance.GetComponentInChildren<IScreen>(true);
-
-                if (foundScreen == null)
-                {
-                    if (instantiateHandle.IsValid())
-                    {
-                        Addressables.ReleaseInstance(instantiateHandle);
-                    }
-
-                    throw new InvalidOperationException(
-                        $"Instantiated prefab for {screenKey} does not contain a component implementing IScreen.");
-                }
-
-                foundScreen.Initialize(screenKey);
-
-                ScreenData screenData = new ScreenData(screenKey, address, foundScreen, instance, instantiateHandle);
-                _loadedScreensByScreenKey[screenKey] = screenData;
-
-                instance.transform.SetParent(ActiveRoot, false);
-                await foundScreen.ShowAsync(transitionStyle, cancellationToken);
-
-                if (foundScreen is TScreen typed)
-                {
-                    return typed;
-                }
-
-                TScreen found = instance.GetComponentInChildren<TScreen>(true);
-                if (found != null)
-                {
-                    return found;
-                }
-
-                throw new InvalidOperationException(
-                    $"Loaded screen {screenKey} does not contain a component of type {typeof(TScreen).Name}.");
-            }
-            catch (Exception exception)
-            {
-                if (instantiateHandle.IsValid())
-                {
-                    Addressables.ReleaseInstance(instantiateHandle);
-                }
-
-                Debug.LogException(exception);
-                throw;
-            }
+            return await ShowScreenInternal<TScreen>(screenKey, transitionStyle, cancellationToken);
         }
 
         public async Task HideScreenAsync(string screenKey,
@@ -439,280 +163,760 @@ namespace AngryKoala.UI
             TransitionStyle transitionStyle = TransitionStyle.Animated,
             CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrWhiteSpace(screenKey))
+            ValidateRequest(screenKey, nameof(screenKey), cancellationToken);
+
+            await HideScreenInternal(screenKey, hideBehaviour, transitionStyle, cancellationToken);
+        }
+
+        public async Task<IUIScreen> ShowSubscreenAsync(string parentScreenKey, string subscreenScreenKey,
+            TransitionStyle transitionStyle = TransitionStyle.Animated,
+            CancellationToken cancellationToken = default)
+        {
+            ValidateRequest(parentScreenKey, nameof(parentScreenKey), cancellationToken);
+            ValidateRequest(subscreenScreenKey, nameof(subscreenScreenKey), cancellationToken);
+
+            if (string.Equals(parentScreenKey, subscreenScreenKey, StringComparison.Ordinal))
             {
-                throw new ArgumentException("Screen key cannot be null or whitespace.", nameof(screenKey));
+                throw new ArgumentException("A screen cannot be its own subscreen.", nameof(subscreenScreenKey));
             }
 
-            if (!_loadedScreensByScreenKey.TryGetValue(screenKey, out ScreenData loadedScreenData))
+            return await ShowSubscreenInternal(parentScreenKey, subscreenScreenKey, transitionStyle,
+                cancellationToken);
+        }
+
+        public async Task HideSubscreenAsync(string parentScreenKey,
+            ScreenHideBehaviour hideBehaviour = ScreenHideBehaviour.Deactivate,
+            TransitionStyle transitionStyle = TransitionStyle.Animated,
+            CancellationToken cancellationToken = default)
+        {
+            ValidateRequest(parentScreenKey, nameof(parentScreenKey), cancellationToken);
+
+            await HideSubscreenInternal(parentScreenKey, hideBehaviour, transitionStyle, cancellationToken);
+        }
+
+        public void GetData(List<ScreenData> results)
+        {
+            if (results == null)
             {
-                string screenKeyToClear = null;
+                throw new ArgumentNullException(nameof(results));
+            }
 
-                foreach (KeyValuePair<string, IScreen> keyValuePair in _activeSubscreensByScreenKey)
+            results.Clear();
+
+            foreach (var entry in _entriesByScreenKey.Values)
+            {
+                if (entry.Screen == null || entry.Instance == null)
                 {
-                    IScreen trackedSubscreen = keyValuePair.Value;
-
-                    if (trackedSubscreen != null &&
-                        string.Equals(trackedSubscreen.ScreenKey, screenKey, StringComparison.Ordinal))
-                    {
-                        screenKeyToClear = keyValuePair.Key;
-                        break;
-                    }
+                    continue;
                 }
 
-                if (!string.IsNullOrEmpty(screenKeyToClear))
+                results.Add(new ScreenData(entry.Key, entry.Address, entry.Screen, false, entry.Screen.IsVisible,
+                    FindParentKey(entry.Key)));
+            }
+
+            foreach (var pair in _pendingLoadsByScreenKey)
+            {
+                results.Add(new ScreenData(pair.Key, pair.Value.Address, null, true, false, null));
+            }
+
+            SortByKey(results);
+        }
+
+        #region Internal Methods
+
+        private async Task<TScreen> LoadScreenInternal<TScreen>(string screenKey,
+            CancellationToken cancellationToken) where TScreen : class, IUIScreen
+        {
+            var entry = await LoadEntryAsync(screenKey, cancellationToken);
+
+            return entry == null ? null : GetTypedScreen<TScreen>(entry);
+        }
+
+        private async Task UnloadScreenInternal(string screenKey)
+        {
+            if (IsDestroyed)
+            {
+                return;
+            }
+
+            RegisterHideRequest(_screenHideCountsByScreenKey, screenKey);
+
+            if (!TryGetEntry(screenKey, out var entry))
+            {
+                if (_pendingLoadsByScreenKey.Remove(screenKey, out var pendingLoad))
                 {
-                    _activeSubscreensByScreenKey.Remove(screenKeyToClear);
+                    pendingLoad.IsInvalidated = true;
                 }
 
                 return;
             }
 
-            if (_activeSubscreensByScreenKey.TryGetValue(screenKey, out IScreen activeSubscreen) &&
-                activeSubscreen != null)
+            ClearSubscreenTracking(screenKey);
+
+            if (entry.Screen.IsVisible)
             {
-                _activeSubscreensByScreenKey.Remove(screenKey);
+                await entry.Screen.HideAsync(TransitionStyle.Instant);
+            }
 
-                string subscreenScreenKey = activeSubscreen.ScreenKey;
+            if (!IsCurrent(entry))
+            {
+                return;
+            }
 
-                if (!string.IsNullOrWhiteSpace(subscreenScreenKey) &&
-                    !string.Equals(subscreenScreenKey, screenKey, StringComparison.Ordinal))
+            if (_activeSubscreenKeysByParentKey.Remove(screenKey, out var subscreenKey))
+            {
+                await UnloadScreenInternal(subscreenKey);
+
+                if (!IsCurrent(entry))
                 {
-                    try
-                    {
-                        await HideScreenAsync(subscreenScreenKey, hideBehaviour, TransitionStyle.Instant,
-                            cancellationToken);
-                    }
-                    catch (Exception exception)
-                    {
-                        Debug.LogException(exception);
-                    }
+                    return;
                 }
             }
-            else
+
+            ReleaseEntry(entry);
+        }
+
+        private async Task<TScreen> ShowScreenInternal<TScreen>(string screenKey, TransitionStyle transitionStyle,
+            CancellationToken cancellationToken) where TScreen : class, IUIScreen
+        {
+            if (IsDestroyed)
             {
-                string screenKeyToClear = null;
+                return null;
+            }
 
-                foreach (KeyValuePair<string, IScreen> keyValuePair in _activeSubscreensByScreenKey)
-                {
-                    IScreen trackedSubscreen = keyValuePair.Value;
+            if (GetActiveRoot() == null)
+            {
+                Debug.LogError(
+                    $"Cannot show screen '{screenKey}': neither a Screen Root nor an Active Canvas is assigned.",
+                    this);
+                return null;
+            }
 
-                    if (trackedSubscreen != null &&
-                        string.Equals(trackedSubscreen.ScreenKey, screenKey, StringComparison.Ordinal))
-                    {
-                        screenKeyToClear = keyValuePair.Key;
-                        break;
-                    }
-                }
+            var hideCount = GetHideCount(_screenHideCountsByScreenKey, screenKey);
+            var entry = await LoadEntryAsync(screenKey, cancellationToken);
 
-                if (!string.IsNullOrEmpty(screenKeyToClear))
-                {
-                    _activeSubscreensByScreenKey.Remove(screenKeyToClear);
-                }
+            if (entry == null)
+            {
+                return null;
+            }
+
+            var screen = GetTypedScreen<TScreen>(entry);
+            var activeRoot = GetActiveRoot();
+
+            if (screen == null || activeRoot == null)
+            {
+                return null;
+            }
+
+            if (hideCount != GetHideCount(_screenHideCountsByScreenKey, screenKey))
+            {
+                return screen;
+            }
+
+            ClearSubscreenTracking(screenKey);
+
+            await ShowEntryAsync(entry, activeRoot, transitionStyle, cancellationToken);
+
+            return IsDestroyed || entry.Screen == null ? null : screen;
+        }
+
+        private async Task HideScreenInternal(string screenKey, ScreenHideBehaviour hideBehaviour,
+            TransitionStyle transitionStyle, CancellationToken cancellationToken)
+        {
+            if (IsDestroyed)
+            {
+                return;
+            }
+
+            RegisterHideRequest(_screenHideCountsByScreenKey, screenKey);
+
+            if (!TryGetEntry(screenKey, out var entry))
+            {
+                return;
+            }
+
+            ClearSubscreenTracking(screenKey);
+
+            if (entry.RequestedHideBehaviour != ScreenHideBehaviour.Unload)
+            {
+                entry.RequestedHideBehaviour = hideBehaviour;
             }
 
             try
             {
-                await loadedScreenData.Screen.HideAsync(transitionStyle, cancellationToken);
+                await entry.Screen.HideAsync(transitionStyle, cancellationToken);
+            }
+            finally
+            {
+                await CompleteHideAsync(entry);
+            }
+        }
+
+        private async Task<IUIScreen> ShowSubscreenInternal(string parentKey, string subscreenKey,
+            TransitionStyle transitionStyle, CancellationToken cancellationToken)
+        {
+            if (IsDestroyed || !TryGetShowableParent(parentKey, subscreenKey, out _))
+            {
+                return null;
+            }
+
+            var screenHideCount = GetHideCount(_screenHideCountsByScreenKey, subscreenKey);
+            var subscreenHideCount = GetHideCount(_subscreenHideCountsByParentKey, parentKey);
+
+            var subscreenEntry = await LoadEntryAsync(subscreenKey, cancellationToken);
+
+            if (subscreenEntry == null)
+            {
+                return null;
+            }
+
+            if (GetParentStatus(parentKey, out var parentEntry) != ParentStatus.Showable)
+            {
+                return subscreenEntry.Screen;
+            }
+
+            if (parentEntry.Instance.transform.IsChildOf(subscreenEntry.Instance.transform))
+            {
+                Debug.LogError(
+                    $"Cannot show subscreen '{subscreenKey}': screen '{parentKey}' is inside it.", this);
+                return null;
+            }
+
+            if (screenHideCount != GetHideCount(_screenHideCountsByScreenKey, subscreenKey) ||
+                subscreenHideCount != GetHideCount(_subscreenHideCountsByParentKey, parentKey))
+            {
+                return subscreenEntry.Screen;
+            }
+
+            while (_activeSubscreenKeysByParentKey.TryGetValue(parentKey, out var trackedSubscreenKey) &&
+                   !string.Equals(trackedSubscreenKey, subscreenKey, StringComparison.Ordinal))
+            {
+                _activeSubscreenKeysByParentKey.Remove(parentKey);
+
+                await HideScreenInternal(trackedSubscreenKey, ScreenHideBehaviour.Deactivate,
+                    TransitionStyle.Instant, CancellationToken.None);
+
+                if (!IsCurrent(subscreenEntry))
+                {
+                    return null;
+                }
+
+                if (GetParentStatus(parentKey, out parentEntry) != ParentStatus.Showable)
+                {
+                    return subscreenEntry.Screen;
+                }
+            }
+
+            ClearSubscreenTracking(subscreenKey);
+            _activeSubscreenKeysByParentKey[parentKey] = subscreenKey;
+
+            await ShowEntryAsync(subscreenEntry, parentEntry.Screen.SubscreenRoot, transitionStyle,
+                cancellationToken);
+
+            return IsDestroyed || subscreenEntry.Screen == null ? null : subscreenEntry.Screen;
+        }
+
+        private Task HideSubscreenInternal(string parentKey, ScreenHideBehaviour hideBehaviour,
+            TransitionStyle transitionStyle, CancellationToken cancellationToken)
+        {
+            if (IsDestroyed)
+            {
+                return Task.CompletedTask;
+            }
+
+            RegisterHideRequest(_subscreenHideCountsByParentKey, parentKey);
+
+            if (!_activeSubscreenKeysByParentKey.Remove(parentKey, out var subscreenKey))
+            {
+                return Task.CompletedTask;
+            }
+
+            return HideScreenInternal(subscreenKey, hideBehaviour, transitionStyle, cancellationToken);
+        }
+
+        #endregion
+
+        private async Task<ScreenEntry> LoadEntryAsync(string screenKey, CancellationToken cancellationToken)
+        {
+            if (IsDestroyed)
+            {
+                return null;
+            }
+
+            if (TryGetEntry(screenKey, out var loadedEntry))
+            {
+                return loadedEntry;
+            }
+
+            if (!_pendingLoadsByScreenKey.TryGetValue(screenKey, out var pendingLoad) &&
+                !TryStartLoad(screenKey, out pendingLoad))
+            {
+                return null;
+            }
+
+            var entry = await WaitAsync(pendingLoad.Completion, cancellationToken);
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (entry == null || !IsCurrent(entry))
+            {
+                return null;
+            }
+
+            return entry;
+        }
+
+        private bool TryStartLoad(string screenKey, out PendingLoad pendingLoad)
+        {
+            pendingLoad = null;
+
+            if (_screenRegistry == null)
+            {
+                Debug.LogError($"Cannot load screen '{screenKey}': no Screen Registry is assigned.", this);
+                return false;
+            }
+
+            if (!_screenRegistry.TryGetAddress(screenKey, out var address))
+            {
+                Debug.LogError($"No screen is registered under the key '{screenKey}'.", this);
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(address))
+            {
+                Debug.LogError($"The screen '{screenKey}' is registered without an address.", this);
+                return false;
+            }
+
+            var parent = _inactiveRoot != null ? _inactiveRoot : GetActiveRoot();
+
+            if (parent == null)
+            {
+                Debug.LogError(
+                    $"Cannot load screen '{screenKey}': neither a Screen Root nor an Active Canvas is assigned.",
+                    this);
+                return false;
+            }
+
+            pendingLoad = new PendingLoad(address);
+            _pendingLoadsByScreenKey[screenKey] = pendingLoad;
+
+            _ = RunLoadAsync(screenKey, address, parent, pendingLoad);
+
+            return true;
+        }
+
+        private async Task RunLoadAsync(string screenKey, string address, Transform parent, PendingLoad pendingLoad)
+        {
+            ScreenEntry entry = null;
+
+            try
+            {
+                entry = await InstantiateEntryAsync(screenKey, address, parent, pendingLoad);
             }
             catch (Exception exception)
             {
-                Debug.LogException(exception);
+                Debug.LogException(exception, this);
+            }
+
+            if (_pendingLoadsByScreenKey.TryGetValue(screenKey, out var currentLoad) &&
+                ReferenceEquals(currentLoad, pendingLoad))
+            {
+                _pendingLoadsByScreenKey.Remove(screenKey);
+            }
+
+            pendingLoad.Complete(entry);
+        }
+
+        private async Task<ScreenEntry> InstantiateEntryAsync(string screenKey, string address, Transform parent,
+            PendingLoad pendingLoad)
+        {
+            GameObject instance = null;
+            Exception loaderException = null;
+
+            try
+            {
+                instance = await _screenLoader.InstantiateAsync(address, parent);
+            }
+            catch (Exception exception)
+            {
+                loaderException = exception;
+            }
+
+            if (_pendingLoadsByScreenKey.TryGetValue(screenKey, out var currentLoad) &&
+                ReferenceEquals(currentLoad, pendingLoad))
+            {
+                _pendingLoadsByScreenKey.Remove(screenKey);
+            }
+
+            if (IsDestroyed || pendingLoad.IsInvalidated)
+            {
+                if (instance != null)
+                {
+                    ReleaseInstance(instance);
+                }
+
+                return null;
+            }
+
+            if (loaderException != null)
+            {
+                Debug.LogError(
+                    $"Screen '{screenKey}' could not be loaded (address '{address}'): {loaderException.Message}",
+                    this);
+                return null;
+            }
+
+            if (instance == null)
+            {
+                Debug.LogError($"Screen '{screenKey}' could not be loaded (address '{address}').", this);
+                return null;
+            }
+
+            instance.SetActive(false);
+
+            var screen = instance.GetComponentInChildren<UIScreen>(true);
+
+            if (screen == null)
+            {
+                Debug.LogError($"Screen '{screenKey}' (address '{address}') has no UIScreen component.", this);
+                ReleaseInstance(instance);
+                return null;
+            }
+
+            if (screen.gameObject != instance)
+            {
+                screen.gameObject.SetActive(false);
+            }
+
+            screen.Initialize(screenKey);
+
+            var entry = new ScreenEntry(screenKey, address, screen, instance);
+            _entriesByScreenKey[screenKey] = entry;
+
+            return entry;
+        }
+
+        private bool TryGetEntry(string screenKey, out ScreenEntry entry)
+        {
+            if (!_entriesByScreenKey.TryGetValue(screenKey, out entry))
+            {
+                return false;
+            }
+
+            if (entry.Screen != null && entry.Instance != null)
+            {
+                return true;
+            }
+
+            ReleaseEntry(entry);
+            entry = null;
+
+            return false;
+        }
+
+        private bool IsCurrent(ScreenEntry entry)
+        {
+            return !IsDestroyed && TryGetEntry(entry.Key, out var currentEntry) &&
+                   ReferenceEquals(currentEntry, entry);
+        }
+
+        private TScreen GetTypedScreen<TScreen>(ScreenEntry entry) where TScreen : class, IUIScreen
+        {
+            if (entry.Screen is TScreen typedScreen)
+            {
+                return typedScreen;
+            }
+
+            Debug.LogError(
+                $"Screen '{entry.Key}' is a {entry.Screen.GetType().Name}, not a {typeof(TScreen).Name}.", this);
+
+            return null;
+        }
+
+        private bool TryGetShowableParent(string parentKey, string subscreenKey, out ScreenEntry parentEntry)
+        {
+            var parentStatus = GetParentStatus(parentKey, out parentEntry);
+
+            switch (parentStatus)
+            {
+                case ParentStatus.NotLoaded:
+                    Debug.LogError(
+                        $"Cannot show subscreen '{subscreenKey}': screen '{parentKey}' is not loaded.", this);
+                    break;
+
+                case ParentStatus.NotVisible:
+                    Debug.LogError(
+                        $"Cannot show subscreen '{subscreenKey}': screen '{parentKey}' is not visible.", this);
+                    break;
+
+                case ParentStatus.NoSubscreenRoot:
+                    Debug.LogError(
+                        $"Cannot show subscreen '{subscreenKey}': screen '{parentKey}' has no Subscreen Root.", this);
+                    break;
+            }
+
+            return parentStatus == ParentStatus.Showable;
+        }
+
+        private ParentStatus GetParentStatus(string parentKey, out ScreenEntry parentEntry)
+        {
+            if (!TryGetEntry(parentKey, out parentEntry))
+            {
+                return ParentStatus.NotLoaded;
+            }
+
+            if (!parentEntry.Screen.IsVisible)
+            {
+                return ParentStatus.NotVisible;
+            }
+
+            return parentEntry.Screen.SubscreenRoot == null ? ParentStatus.NoSubscreenRoot : ParentStatus.Showable;
+        }
+
+        private Task ShowEntryAsync(ScreenEntry entry, Transform parent, TransitionStyle transitionStyle,
+            CancellationToken cancellationToken)
+        {
+            entry.RequestedHideBehaviour = null;
+
+            if (entry.Instance.transform.parent != parent)
+            {
+                entry.Instance.transform.SetParent(parent, false);
+            }
+
+            if (entry.Instance != entry.Screen.gameObject)
+            {
+                entry.Instance.SetActive(true);
+            }
+
+            return entry.Screen.ShowAsync(transitionStyle, cancellationToken);
+        }
+
+        private async Task CompleteHideAsync(ScreenEntry entry)
+        {
+            if (!IsCurrent(entry) || entry.Screen.IsVisible)
+            {
+                return;
+            }
+
+            var hideBehaviour = entry.RequestedHideBehaviour ?? ScreenHideBehaviour.Deactivate;
+            entry.RequestedHideBehaviour = null;
+
+            await HideSubscreenInternal(entry.Key, hideBehaviour, TransitionStyle.Instant, CancellationToken.None);
+
+            if (!IsCurrent(entry) || entry.Screen.IsVisible)
+            {
+                return;
             }
 
             switch (hideBehaviour)
             {
                 case ScreenHideBehaviour.Deactivate:
-                {
-                    if (_inactiveRoot == null)
-                    {
-                        throw new InvalidOperationException(
-                            "Inactive root is not assigned. Assign a Transform to '_inactiveRoot' on UIService.");
-                    }
-
-                    if (loadedScreenData.Instance != null)
-                    {
-                        Transform instanceTransform = loadedScreenData.Instance.transform;
-                        instanceTransform.SetParent(_inactiveRoot, false);
-
-                        if (loadedScreenData.Instance.activeSelf)
-                        {
-                            loadedScreenData.Instance.SetActive(false);
-                        }
-                    }
-
+                    DeactivateEntry(entry);
                     break;
-                }
 
                 case ScreenHideBehaviour.Unload:
-                {
-                    try
-                    {
-                        if (loadedScreenData.Instance != null && loadedScreenData.Handle.IsValid())
-                        {
-                            Addressables.ReleaseInstance(loadedScreenData.Handle);
-                        }
-                    }
-                    catch (Exception exception)
-                    {
-                        Debug.LogException(exception);
-                    }
-
-                    _loadedScreensByScreenKey.Remove(screenKey);
+                    ReleaseEntry(entry);
                     break;
-                }
             }
         }
 
-        public async Task<IScreen> ShowSubscreenAsync(string screenKey, string subscreenScreenKey,
-            TransitionStyle transitionStyle = TransitionStyle.Animated,
-            CancellationToken cancellationToken = default)
+        private void DeactivateEntry(ScreenEntry entry)
         {
-            if (string.IsNullOrWhiteSpace(screenKey))
+            entry.Instance.SetActive(false);
+
+            if (_inactiveRoot != null)
             {
-                throw new ArgumentException("Screen key cannot be null or whitespace.", nameof(screenKey));
+                entry.Instance.transform.SetParent(_inactiveRoot, false);
             }
+        }
 
-            if (string.IsNullOrWhiteSpace(subscreenScreenKey))
+        private void ReleaseEntry(ScreenEntry entry)
+        {
+            var childEntries = new List<ScreenEntry>();
+
+            if (entry.Instance != null)
             {
-                throw new ArgumentException("Subscreen key cannot be null or whitespace.", nameof(subscreenScreenKey));
-            }
-
-            if (!_loadedScreensByScreenKey.TryGetValue(screenKey, out ScreenData loadedScreenData))
-            {
-                throw new InvalidOperationException(
-                    $"Cannot show subscreen {subscreenScreenKey} because screen {screenKey} is not loaded. " +
-                    $"Call ShowScreenAsync or LoadScreenAsync for screen {screenKey} first.");
-            }
-
-            IScreen screen = loadedScreenData.Screen;
-
-            if (!screen.IsVisible)
-            {
-                throw new InvalidOperationException(
-                    $"Cannot show subscreen {subscreenScreenKey} because screen {screenKey} is not visible. " +
-                    $"Call ShowScreenAsync for screen {screenKey} first.");
-            }
-
-            if (screen is not Screen typedScreen)
-            {
-                throw new InvalidOperationException(
-                    $"Screen {screenKey} must inherit from Screen to support subscreens.");
-            }
-
-            Transform subscreenRoot = typedScreen.SubscreenRoot;
-            if (subscreenRoot == null)
-            {
-                throw new InvalidOperationException(
-                    $"Screen {screenKey} does not define a SubscreenRoot. " +
-                    "Assign a RectTransform to support subscreens.");
-            }
-
-            GameObject subscreenGameObject;
-            Transform subscreenTransform;
-
-            if (_activeSubscreensByScreenKey.TryGetValue(subscreenScreenKey, out IScreen activeSubscreen) &&
-                activeSubscreen != null)
-            {
-                if (string.Equals(activeSubscreen.ScreenKey, subscreenScreenKey, StringComparison.Ordinal))
+                foreach (var otherEntry in _entriesByScreenKey.Values)
                 {
-                    subscreenGameObject = activeSubscreen.GetGameObject();
-                    if (subscreenGameObject != null)
+                    if (!ReferenceEquals(otherEntry, entry) && otherEntry.Instance != null &&
+                        otherEntry.Instance.transform.IsChildOf(entry.Instance.transform))
                     {
-                        subscreenTransform = subscreenGameObject.transform;
-                        subscreenTransform.SetParent(subscreenRoot, false);
+                        childEntries.Add(otherEntry);
                     }
-
-                    await activeSubscreen.ShowAsync(transitionStyle, cancellationToken);
-                    return activeSubscreen;
-                }
-
-                try
-                {
-                    await HideScreenAsync(activeSubscreen.ScreenKey, ScreenHideBehaviour.Deactivate,
-                        TransitionStyle.Instant, cancellationToken);
-                }
-                catch (Exception exception)
-                {
-                    Debug.LogException(exception);
                 }
             }
 
-            IScreen subscreen = await LoadScreenAsync(subscreenScreenKey, cancellationToken);
-
-            subscreenGameObject = subscreen.GetGameObject();
-            if (subscreenGameObject == null)
+            if (_entriesByScreenKey.TryGetValue(entry.Key, out var currentEntry) &&
+                ReferenceEquals(currentEntry, entry))
             {
-                throw new InvalidOperationException(
-                    $"Subscreen '{subscreenScreenKey}' returned a null GameObject.");
+                _entriesByScreenKey.Remove(entry.Key);
             }
 
-            subscreenTransform = subscreenGameObject.transform;
-            subscreenTransform.SetParent(subscreenRoot, false);
+            _activeSubscreenKeysByParentKey.Remove(entry.Key);
+            ClearSubscreenTracking(entry.Key);
 
-            await subscreen.ShowAsync(transitionStyle, cancellationToken);
+            ReleaseInstance(entry.Instance);
 
-            _activeSubscreensByScreenKey[subscreenScreenKey] = subscreen;
-
-            return subscreen;
+            foreach (var childEntry in childEntries)
+            {
+                if (_entriesByScreenKey.TryGetValue(childEntry.Key, out currentEntry) &&
+                    ReferenceEquals(currentEntry, childEntry))
+                {
+                    ReleaseEntry(childEntry);
+                }
+            }
         }
 
-        public async Task HideSubscreenAsync(string screenKey,
-            ScreenHideBehaviour hideBehaviour = ScreenHideBehaviour.Deactivate,
-            TransitionStyle transitionStyle = TransitionStyle.Animated,
-            CancellationToken cancellationToken = default)
+        private void ReleaseInstance(GameObject instance)
         {
-            if (string.IsNullOrWhiteSpace(screenKey))
-            {
-                throw new ArgumentException("Screen key cannot be null or whitespace.", nameof(screenKey));
-            }
-
-            if (!_activeSubscreensByScreenKey.TryGetValue(screenKey, out IScreen activeSubscreen) ||
-                activeSubscreen == null)
-            {
-                return;
-            }
-
-            _activeSubscreensByScreenKey.Remove(screenKey);
-
-            string subscreenScreenKey = activeSubscreen.ScreenKey;
-            
-            if (string.IsNullOrWhiteSpace(subscreenScreenKey))
-            {
-                return;
-            }
-
             try
             {
-                await HideScreenAsync( subscreenScreenKey, hideBehaviour, transitionStyle, cancellationToken);
+                _screenLoader.Release(instance);
             }
             catch (Exception exception)
             {
-                Debug.LogException(exception);
+                Debug.LogError("A screen instance could not be released.", this);
+                Debug.LogException(exception, this);
             }
         }
 
-        private void OnDestroy()
+        private void ClearSubscreenTracking(string subscreenKey)
         {
-            foreach (KeyValuePair<string, ScreenData> keyValuePair in _loadedScreensByScreenKey)
-            {
-                ScreenData screenData = keyValuePair.Value;
+            var parentKey = FindParentKey(subscreenKey);
 
-                try
+            if (parentKey != null)
+            {
+                _activeSubscreenKeysByParentKey.Remove(parentKey);
+            }
+        }
+
+        private string FindParentKey(string subscreenKey)
+        {
+            foreach (var pair in _activeSubscreenKeysByParentKey)
+            {
+                if (string.Equals(pair.Value, subscreenKey, StringComparison.Ordinal))
                 {
-                    if (screenData.Handle.IsValid())
-                    {
-                        Addressables.ReleaseInstance(screenData.Handle);
-                    }
-                }
-                catch (Exception exception)
-                {
-                    Debug.LogException(exception);
+                    return pair.Key;
                 }
             }
 
-            _loadedScreensByScreenKey.Clear();
-            _activeSubscreensByScreenKey.Clear();
+            return null;
         }
+
+        private Transform GetActiveRoot()
+        {
+            if (_screenRoot != null)
+            {
+                return _screenRoot;
+            }
+
+            return _activeCanvas != null ? _activeCanvas.transform : null;
+        }
+
+        protected override void OnDestroy()
+        {
+            base.OnDestroy();
+
+            _isDestroyed = true;
+
+            foreach (var pendingLoad in _pendingLoadsByScreenKey.Values)
+            {
+                pendingLoad.IsInvalidated = true;
+            }
+
+            var entries = new List<ScreenEntry>(_entriesByScreenKey.Values);
+
+            _pendingLoadsByScreenKey.Clear();
+            _entriesByScreenKey.Clear();
+            _activeSubscreenKeysByParentKey.Clear();
+
+            foreach (var entry in entries)
+            {
+                ReleaseInstance(entry.Instance);
+            }
+        }
+
+        #region Utility
+
+        private static void SortByKey(List<ScreenData> results)
+        {
+            for (var index = 1; index < results.Count; index++)
+            {
+                var item = results[index];
+                var position = index - 1;
+
+                while (position >= 0 && CompareData(results[position], item) > 0)
+                {
+                    results[position + 1] = results[position];
+                    position--;
+                }
+
+                results[position + 1] = item;
+            }
+        }
+
+        private static int CompareData(ScreenData first, ScreenData second)
+        {
+            var keyComparison = string.CompareOrdinal(first.Key, second.Key);
+
+            if (keyComparison != 0)
+            {
+                return keyComparison;
+            }
+
+            return first.IsLoading.CompareTo(second.IsLoading);
+        }
+
+        private static int GetHideCount(Dictionary<string, int> hideCounts, string key)
+        {
+            return hideCounts.TryGetValue(key, out var hideCount) ? hideCount : 0;
+        }
+
+        private static void RegisterHideRequest(Dictionary<string, int> hideCounts, string key)
+        {
+            hideCounts[key] = GetHideCount(hideCounts, key) + 1;
+        }
+
+        private static Task<TResult> WaitAsync<TResult>(Task<TResult> task, CancellationToken cancellationToken)
+        {
+            if (task.IsCompleted || !cancellationToken.CanBeCanceled)
+            {
+                return task;
+            }
+
+            return WaitUntilCancelledAsync(task, cancellationToken);
+        }
+
+        private static async Task<TResult> WaitUntilCancelledAsync<TResult>(Task<TResult> task,
+            CancellationToken cancellationToken)
+        {
+            var cancellationSource = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            using (cancellationToken.Register(
+                       static state => ((TaskCompletionSource<bool>)state).TrySetResult(true), cancellationSource))
+            {
+                var completedTask = await Task.WhenAny(task, cancellationSource.Task);
+
+                if (!ReferenceEquals(completedTask, task))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                return await task;
+            }
+        }
+
+        private static void ValidateRequest(string key, string parameterName, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                throw new ArgumentException("Screen key cannot be null or whitespace.", parameterName);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        #endregion
     }
 }

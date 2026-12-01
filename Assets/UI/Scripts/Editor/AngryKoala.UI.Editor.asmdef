@@ -1,0 +1,23 @@
+{
+    "name": "AngryKoala.UI.Editor",
+    "rootNamespace": "AngryKoala.UI",
+    "references": [
+        "AngryKoala.UI",
+        "AngryKoala.Services",
+        "UnityEngine.UI",
+        "UnityEditor.UI",
+        "Unity.Addressables",
+        "Unity.Addressables.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
