@@ -1,0 +1,19 @@
+{
+    "name": "AngryKoala.UI",
+    "rootNamespace": "AngryKoala.UI",
+    "references": [
+        "AngryKoala.Services",
+        "Unity.Addressables",
+        "Unity.ResourceManager",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
