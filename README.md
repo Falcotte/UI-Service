@@ -17,7 +17,7 @@ A screen service for Unity uGUI. Screens and subscreens are loaded through Addre
 Add the package to the project's `Packages/manifest.json`. The Services module must be listed too:
 
 ```json
-"com.angrykoala.ui": "https://github.com/Falcotte/UI-Service.git?path=/Assets/UI#v1.0.0",
+"com.angrykoala.ui": "https://github.com/Falcotte/UI-Service.git?path=/Assets/UI#v1.1.0",
 "com.angrykoala.services": "https://github.com/Falcotte/Service-Locator.git?path=/Assets/Services#v2.0.0"
 ```
 

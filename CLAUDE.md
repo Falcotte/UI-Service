@@ -19,7 +19,7 @@ Run them from the Test Runner, or through the Unity CLI with the filter `AngryKo
 
 ## Repository Layout
 
-- `Assets/UI/` is the package. It holds `package.json` (`com.angrykoala.ui`, version 1.0.0), the runtime code in `Scripts/`, and the Editor code in `Scripts/Editor/`. Consumers install it from git with `?path=/Assets/UI#<tag>`.
+- `Assets/UI/` is the package. It holds `package.json` (`com.angrykoala.ui`, version 1.1.0), the runtime code in `Scripts/`, and the Editor code in `Scripts/Editor/`. Consumers install it from git with `?path=/Assets/UI#<tag>`.
 - Inside `Scripts/`, the types are grouped into `Screens/`, `Registry/`, `Loading/`, `Elements/` and `Editor/`. `UIService`, `IUIService` and `AssemblyInfo.cs` stay at the root.
 - `Assets/UI/Prefabs/` holds the element prefabs that the create menu places (`Button`, `Slider`), `Assets/UI/Sprites/` the sprite the slider's images show, `Assets/UI/Shaders/` the Rounded Clip shader and `Assets/UI/Materials/` the material of the slider's fill, which uses it. The menu finds each prefab by its GUID (`UIElementContextMenu`), so a prefab keeps its `.meta` file.
 - `Assets/UI/Tests/` holds the tests as listed above.
