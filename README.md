@@ -1,6 +1,6 @@
 # Angry Koala UI
 
-A screen service for Unity uGUI. Screens and subscreens are loaded through Addressables by key, shown and hidden with awaitable transitions, and each screen can run its own animations. The module also has a button with DOTween press feedback. It depends on the Services module to find the service.
+A screen service for Unity uGUI. Screens and subscreens are loaded through Addressables by key, shown and hidden with awaitable transitions, and each screen can run its own animations. The module also has a button with DOTween press feedback and a slider prefab for progress and loading bars. It depends on the Services module to find the service.
 
 **Use it for**
 
@@ -17,7 +17,7 @@ A screen service for Unity uGUI. Screens and subscreens are loaded through Addre
 Add the package to the project's `Packages/manifest.json`. The Services module must be listed too:
 
 ```json
-"com.angrykoala.ui": "https://github.com/Falcotte/UI-Service.git?path=/Assets/UI#v1.0.0",
+"com.angrykoala.ui": "https://github.com/Falcotte/UI-Service.git?path=/Assets/UI#v1.1.0",
 "com.angrykoala.services": "https://github.com/Falcotte/Service-Locator.git?path=/Assets/Services#v2.0.0"
 ```
 
@@ -328,6 +328,22 @@ public sealed class MenuController : MonoBehaviour
 - **Pressed Move By**, **Pressed Rotate By** and **Pressed Scale By** are zero by default, so a new button shows no press feedback until they are set. Move and scale are added to the rest pose, and rotation is applied on top of it: a scale of -0.1 shrinks the button by 0.1.
 - `UIButton` is not a `UnityEngine.UI.Button`. It has no navigation and no `interactable`. It needs a Graphic with Raycast Target on its object or on a child, a `GraphicRaycaster` on the canvas and an EventSystem with an input module in the scene. Without an EventSystem it gets no events and logs nothing. The create menu adds an EventSystem only when it also creates the canvas, outside Prefab Mode, and the scene has none.
 
+**Slider**
+
+- The slider is a prefab, `Prefabs/Slider.prefab`, with no script of its own. Create one with `GameObject > Angry Koala > UI > Slider`. It is a `UnityEngine.UI.Slider` set up as a display bar for progress and loading: not interactable, no handle, no navigation, and none of its graphics is a raycast target.
+- Set it from code. `slider.value` jumps, and a tween on the value moves it: `DOTween.To(() => slider.value, value => slider.value = value, target, duration)`. `DOValue` is a DOTween Modules shortcut and is not available without the Modules setup. The prefab counts from 0 to 1; set `minValue` and `maxValue` to count in other units. Its value is 0.5, so a new bar shows half full until code sets it.
+- It is built from `Background`, the track, and `Fill Area > Fill Extent > Fill`. `Background` and `Fill` show the sliced sprite `Sprites/RoundedRectangle.png`, which is white, so **Color** sets the look: the track is dark grey and the fill is white until they are changed. A game with bar art of its own sets its sprites on the two images and their **Color** to white.
+- The fill sits 4 units inside the track, and the value sets where it ends. At the minimum value nothing of it shows, and at the maximum it covers the whole area. It is never drawn narrower than its two round corners (16 units), so the corners are not squashed at low values: below that width the whole fill slides in from the left edge of the area, and the clip of the area hides the part that is not in yet. The bar fills from left to right, and it is set up for that direction only.
+- The slider sizes `Fill Extent`. The Vertical Layout Group on it keeps `Fill` as wide as the extent, but no narrower than **Min Width** of the fill's Layout Element, and holds it against the extent's right edge. On screen the layout runs before the frame is drawn. One case is a frame late: when a layout group around the bar resizes it and the value does not change, the fill follows in the next frame. Code that reads the fill's rect right after it sets the value calls `LayoutRebuilder.ForceRebuildLayoutImmediate(slider.fillRect)` first.
+- Resize it with its RectTransform. The corners do not follow the size: **Pixels Per Unit Multiplier** of each image sets them, and a higher value gives a smaller corner. `Background` has 2 and `Fill` has 3, which gives corners of 11 and about 7 units. Keep the bar at least 24 units tall with these values, or the corners flatten. For a thinner bar, raise the multipliers. Like Unity's own slider, the bar reports no size to a layout group: inside one that controls the size of its children, give the bar a Layout Element with the size it should have.
+- The smallest width of the fill is the left border of its sprite plus the right one, divided by the multiplier: 48 / 3 = 16 here. When the multiplier or the sprite of `Fill` changes, set **Min Width** of `Fill` to that width.
+- `Fill Area` clips the fill with a `RectMask2D`, and the fill's material, `Materials/SliderFill.mat`, turns that rectangle into one with round corners and a smooth edge. Its shader is `Angry Koala/UI/Rounded Clip` (`Shaders/RoundedClip.shader`), which is UI/Default with that one difference. **Softness** of the `RectMask2D` is not used.
+- Two values put the clip on the outline of the fill, both in canvas units. **Padding** of the `RectMask2D` is the transparent margin of the fill's sprite, and **Clip Corner Radius** of the material is its corner: 2 / 3 and 22 / 3 here, from 2 and 22 pixels of the sprite at multiplier 3. When the multiplier or the sprite of `Fill` changes, set both again. A bar with other corners gets a copy of the material with its own radius.
+- The clip is a rectangle with round corners, so a fill with another outline is cut to that shape while it slides in. Inside another `RectMask2D`, such as a scroll view, the clip is the overlap of the two rectangles: the fill of a bar that is partly scrolled out is rounded where the outer mask cuts it, and reaches up to one pixel past it.
+- Keep the bar upright. A `RectMask2D` works only for a rectangle that is neither rotated nor mirrored on its canvas: when the bar, or anything between it and its canvas, is rotated or has a negative scale, the fill is not drawn at all or is cut in the wrong place. A bar in another direction is not made by turning this one.
+- Size the bar with its width and height, not with **Scale**. Padding and Clip Corner Radius do not follow a scale on the bar or on a parent, so at a scale other than 1 the clip is off the outline of the fill: the end that slides in has the wrong corner, and below 1 a full bar is trimmed a little. While a screen scales in or out that lasts as long as the tween. The scale of the canvas itself, as a Canvas Scaler sets it, is not such a scale and changes nothing.
+- These sizes hold on a canvas with **Reference Pixels Per Unit** at 100, its default, and for a sprite of 100 pixels per unit.
+
 ## What it needs
 
 - Unity 6000.3 or later.
@@ -346,7 +362,7 @@ public sealed class MenuController : MonoBehaviour
 
 ## Tests
 
-The module has Edit Mode tests in `Assets/UI/Tests/Editor` for the registry, its validator, the button context menu and the UI Inspector. They have 47 tests.
+The module has Edit Mode tests in `Assets/UI/Tests/Editor` for the registry, its validator, the create menu of the button and the slider, and the UI Inspector. They have 54 tests.
 
 It has Play Mode tests in `Assets/UI/Tests/Runtime`, grouped as `Elements`, `Screens`, `Service` and `Utilities`. They have 156 tests. The service tests load screens through `TestScreenLoader`, so they need no Addressables content.
 
