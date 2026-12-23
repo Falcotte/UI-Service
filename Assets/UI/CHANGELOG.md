@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0] - Unreleased
+
+### Added
+
+- Slider prefab (menu `GameObject/Angry Koala/UI/Slider`), a `UnityEngine.UI.Slider` set up as a display bar for progress and loading: a track and an inset fill that is gone at the minimum value and slides in from the left without its round corners being squashed, no handle, not interactable.
+- `Sprites/RoundedRectangle.png`, a white 9-sliced rounded rectangle that the slider's track and fill tint.
+- Shader `Angry Koala/UI/Rounded Clip` and the material `Materials/SliderFill.mat`: under a `RectMask2D` an image is clipped to the mask's rectangle with round corners and a smooth edge. The slider's fill uses it.
+
 ## [1.0.0] - 2026-12-01
 
 ### Added

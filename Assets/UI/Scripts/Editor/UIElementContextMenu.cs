@@ -10,6 +10,9 @@ namespace AngryKoala.UI
     internal static class UIElementContextMenu
     {
         private const string _buttonPrefabGuid = "f12d0335ccf583b4cac24255c5b3265a";
+        private const string _sliderPrefabGuid = "6cadfb56bb3b37b4dafbf3dd50c7f4e2";
+        private const string _buttonName = "Button";
+        private const string _sliderName = "Slider";
         private const string _uiLayerName = "UI";
 
         [MenuItem("GameObject/Angry Koala/UI/Button", false, 10)]
@@ -18,13 +21,31 @@ namespace AngryKoala.UI
             CreateButton(menuCommand.context as GameObject);
         }
 
+        [MenuItem("GameObject/Angry Koala/UI/Slider", false, 11)]
+        private static void CreateSlider(MenuCommand menuCommand)
+        {
+            CreateSlider(menuCommand.context as GameObject);
+        }
+
         internal static GameObject CreateButton(GameObject parent)
         {
-            var prefabPath = AssetDatabase.GUIDToAssetPath(_buttonPrefabGuid);
+            return CreateElement(_buttonPrefabGuid, _buttonName, parent);
+        }
+
+        internal static GameObject CreateSlider(GameObject parent)
+        {
+            return CreateElement(_sliderPrefabGuid, _sliderName, parent);
+        }
+
+        private static GameObject CreateElement(string prefabGuid, string elementName, GameObject parent)
+        {
+            var undoName = $"Create {elementName}";
+
+            var prefabPath = AssetDatabase.GUIDToAssetPath(prefabGuid);
             var prefab = string.IsNullOrEmpty(prefabPath) ? null : AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
             if (prefab == null)
             {
-                Debug.LogError($"Button prefab with GUID {_buttonPrefabGuid} was not found.");
+                Debug.LogError($"{elementName} prefab with GUID {prefabGuid} was not found.");
                 return null;
             }
 
@@ -47,10 +68,10 @@ namespace AngryKoala.UI
             }
 
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent.scene);
-            instance.name = "Button";
-            Undo.RegisterCreatedObjectUndo(instance, "Create Button");
+            instance.name = elementName;
+            Undo.RegisterCreatedObjectUndo(instance, undoName);
 
-            Undo.SetTransformParent(instance.transform, parent.transform, "Create Button");
+            Undo.SetTransformParent(instance.transform, parent.transform, undoName);
             GameObjectUtility.EnsureUniqueNameForSibling(instance);
 
             if (instance.transform is RectTransform rectTransform)
@@ -66,8 +87,8 @@ namespace AngryKoala.UI
             SetLayerRecursively(instance, parent.layer);
 
             // Makes the placement above part of the same undo step as the creation.
-            Undo.RegisterFullObjectHierarchyUndo(parent, "Create Button");
-            Undo.SetCurrentGroupName("Create Button");
+            Undo.RegisterFullObjectHierarchyUndo(parent, undoName);
+            Undo.SetCurrentGroupName(undoName);
             Selection.activeGameObject = instance;
 
             return instance;
