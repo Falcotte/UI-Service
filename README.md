@@ -12,6 +12,16 @@ A screen service for Unity uGUI. Screens and subscreens are loaded through Addre
 - Scenes. Load and unload scenes with Unity or Addressables directly.
 - UI Toolkit. The module works on uGUI canvases only.
 
+<a id="what-it-needs"></a>
+
+## Requirements
+
+- Unity 6000.3 or later, as declared in `package.json`.
+- The Services module, `com.angrykoala.services` 2.0.0, listed in the project's `manifest.json`.
+- Addressables, `com.unity.addressables` (2.7.4 in `package.json`), and uGUI, `com.unity.ugui` (2.0.0 in `package.json`). Both come from the Unity registry.
+- DOTween, installed separately in the project (see Install).
+- Tests need `com.unity.test-framework`. To run the module's tests from an installed copy, list `com.angrykoala.ui` under `testables` in the project's `manifest.json`.
+
 ## Install
 
 Add the package to the project's `Packages/manifest.json`. The Services module must be listed too:
@@ -23,13 +33,9 @@ Add the package to the project's `Packages/manifest.json`. The Services module m
 
 Unity does not resolve git dependencies between packages. Each AngryKoala module must be listed in the project's own `manifest.json`. Addressables and uGUI come from the Unity registry through the package's dependencies.
 
-Minimum Unity version: 6000.3 (from `package.json`). Developed and tested on Unity 6000.6.4f1 with Addressables 2.11.2 and uGUI 2.6.0. The minimum versions in `package.json` (Addressables 2.7.4, uGUI 2.0.0) are not verified.
-
 **DOTween is required.** The project must contain DOTween (the free version, `DOTween.dll`). It is not a package dependency and is not installed by this module. The module uses only API that is in `DOTween.dll`, so the DOTween Modules setup is not needed. Without DOTween the package does not compile (`DG` is not found). If your own assembly definition uses Override References, add `DOTween.dll` to it next to `AngryKoala.UI` and `AngryKoala.Services`.
 
 **The namespace.** The module's namespace is `AngryKoala.UI`. Inside any namespace under `AngryKoala`, the bare name `UI` means this module, not `UnityEngine.UI`. `using UnityEngine.UI;` still works; only a qualified `UI.Image` would not.
-
-**Platforms.** The module is tested in the Editor only. No player build has been tested.
 
 ## Public interface
 
@@ -163,7 +169,9 @@ public static class DOTweenExtensions
 }
 ```
 
-## Setup
+<a id="setup"></a>
+
+## Scene setup
 
 1. Add a `UIService` component to a GameObject in the scene. Set its fields:
    - **Screen Root**: the transform that visible screens are parented to.
@@ -268,14 +276,9 @@ public sealed class MenuController : MonoBehaviour
 }
 ```
 
-## Rules
+<a id="rules"></a>
 
-**Setup and errors**
-
-- `ArgumentException` is thrown for a key that is null or whitespace, and by `ShowSubscreenAsync` when both keys are the same. `OperationCanceledException` is thrown when a call's token is cancelled.
-- A setup mistake logs one error and the call returns `null`. This covers an unknown key, a failed load, a prefab without a `UIScreen`, a screen that is not the requested type, a subscreen whose parent is not loaded, not visible or without a Subscreen Root when the call is made, and a missing registry or root.
-- After the service is destroyed, calls end quietly.
-- A `null` result means a setup mistake, and the console says which one. Fix the setup; do not guard every call.
+## Lifecycle
 
 **Loading**
 
@@ -344,13 +347,12 @@ public sealed class MenuController : MonoBehaviour
 - Size the bar with its width and height, not with **Scale**. Padding and Clip Corner Radius do not follow a scale on the bar or on a parent, so at a scale other than 1 the clip is off the outline of the fill: the end that slides in has the wrong corner, and below 1 a full bar is trimmed a little. While a screen scales in or out that lasts as long as the tween. The scale of the canvas itself, as a Canvas Scaler sets it, is not such a scale and changes nothing.
 - These sizes hold on a canvas with **Reference Pixels Per Unit** at 100, its default, and for a sprite of 100 pixels per unit.
 
-## What it needs
+## Errors
 
-- Unity 6000.3 or later.
-- The Services module, `com.angrykoala.services` 2.0.0, listed in the project's `manifest.json`.
-- Addressables, `com.unity.addressables` (2.7.4 in `package.json`), and uGUI, `com.unity.ugui` (2.0.0 in `package.json`). Both come from the Unity registry.
-- DOTween, in the project (see Install).
-- Tests need `com.unity.test-framework`. To run the module's tests from an installed copy, list `com.angrykoala.ui` under `testables` in the project's `manifest.json`.
+- `ArgumentException` is thrown for a key that is null or whitespace, and by `ShowSubscreenAsync` when both keys are the same. `OperationCanceledException` is thrown when a call's token is cancelled.
+- A setup mistake logs one error and the call returns `null`. This covers an unknown key, a failed load, a prefab without a `UIScreen`, a screen that is not the requested type, a subscreen whose parent is not loaded, not visible or without a Subscreen Root when the call is made, and a missing registry or root.
+- After the service is destroyed, calls end quietly.
+- A `null` result means a setup mistake, and the console says which one. Fix the setup; do not guard every call.
 
 ## Inspector
 
@@ -373,3 +375,7 @@ Run them from the Test Runner, or filter them by `AngryKoala.UI.Tests`.
 ## Demo
 
 The demo is in `Assets/Demo`, outside the package. Open `Assets/Demo/Scenes/DemoScene.unity`. The demo's screens are `MainScreen`, `TestScreen`, `TestScreenWithSubscreen` and `TestSubscreen`, and each has a prefab under `Assets/Demo/Prefabs/Screens`. They derive from `FadeScreen`, a base class with a DOTween fade. `UIManager` shows the main screen at start, and the screens' own buttons open and close the others. The demo project uses the Input System package and no render pipeline.
+
+## Verified platforms
+
+The Game Development Template uses this package in the Unity 6000.6.4f1 Editor. Device behavior is unverified. The verified project uses Addressables 2.11.2 and uGUI 2.6.0. Their declared minimums of 2.7.4 and 2.0.0 remain unverified.
