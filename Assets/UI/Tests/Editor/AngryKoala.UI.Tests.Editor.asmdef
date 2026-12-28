@@ -5,6 +5,7 @@
         "AngryKoala.UI",
         "AngryKoala.Services",
         "AngryKoala.UI.Editor",
+        "AngryKoala.UI.Tests.Runtime",
         "UnityEngine.UI",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

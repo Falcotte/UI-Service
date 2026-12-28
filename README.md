@@ -356,13 +356,15 @@ public sealed class MenuController : MonoBehaviour
 
 **UI Inspector** is opened from **Angry Koala > UI > UI Inspector**. In Play Mode it shows the service, the registry, the number of loaded, visible and loading screens, and each screen with its key, type, state, subscreen parent and address. Each screen has **Show**, **Hide** and **Unload** buttons. The window also lists the registered screens that are not loaded, each with a **Load** and a **Show** button. Auto-refresh keeps the list up to date.
 
-**Screen Registry** shows the list of key and address pairs. It reports blank rows, keys with spaces at the ends, duplicate keys (the first one wins), keys with a blank address, and keys whose address matches no Addressables entry. **Refresh Addresses** reads the addresses of the Addressables entries again. It does not check labels or asset GUIDs.
+**Screen Registry** shows the list of key and address pairs. It warns about blank keys, leading or trailing whitespace and duplicate keys (the first one wins). Each nonblank key needs an address that matches exactly one Addressables entry, including case. The entry must point to a prefab with a `UIScreen` on its root or a child, including inactive children. Multiple keys can share one address. **Refresh Addresses** checks the entries and prefab assets again.
+
+For automation, reference `AngryKoala.UI.Editor` in an Editor assembly and call `AngryKoala.UI.ScreenRegistryValidator.Validate(registry)`. It returns an empty list on success. Each `ScreenRegistryIssue` has a `Code`, `Severity`, one-based `Row`, `Key`, `Address`, `AssetPath` when available and a `Message` with the suggested fix. Missing settings, unresolved or ambiguous addresses and invalid targets are errors. The validator reads the project's Addressables settings and assets without instantiating screens. It checks entry addresses only and does not verify built content.
 
 `IUIService.GetData` gives the same snapshot to code, sorted by key.
 
 ## Tests
 
-The module has Edit Mode tests in `Assets/UI/Tests/Editor` for the registry, its validator, the create menu of the button and the slider, and the UI Inspector. They have 54 tests.
+The module has Edit Mode tests in `Assets/UI/Tests/Editor` for the registry, its validator, the create menu of the button and the slider, and the UI Inspector. They have 64 tests. The validator tests create temporary assets and use an isolated address index, leaving the project's Addressables settings unchanged.
 
 It has Play Mode tests in `Assets/UI/Tests/Runtime`, grouped as `Elements`, `Screens`, `Service` and `Utilities`. They have 156 tests. The service tests load screens through `TestScreenLoader`, so they need no Addressables content.
 
