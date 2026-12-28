@@ -1,6 +1,7 @@
 using System;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.AddressableAssets.Settings;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -83,11 +84,31 @@ namespace AngryKoala.UI.Tests
         }
 
         [Test]
-        public void Validate_StaleAddress_ReportsMissingAsset()
+        public void Validate_StaleEntry_ReportsMissingAssetAndCountsTowardAmbiguity()
         {
-            _addresses.Add("ui/menu", string.Empty);
+            var settings = AddressableAssetSettings.Create(string.Empty, "ScreenRegistryTests",
+                createDefaultGroups: false, isPersisted: false);
+            var group = settings.CreateGroup("Screens", setAsDefaultGroup: false, readOnly: false,
+                postEvent: false, schemasToCopy: null);
+            try
+            {
+                var stale = settings.CreateOrMoveEntry(Guid.NewGuid().ToString("N"), group, postEvent: false);
+                stale.SetAddress("ui/menu", postEvent: false);
+                _addresses = ScreenAddressIndex.Read(settings);
+                AssertIssue(ScreenRegistryIssueCode.MissingAsset);
 
-            AssertIssue(ScreenRegistryIssueCode.MissingAsset);
+                string path = SavePrefab(new GameObject("Menu", typeof(OtherTestScreen)));
+                var valid = settings.CreateOrMoveEntry(AssetDatabase.AssetPathToGUID(path), group, postEvent: false);
+                valid.SetAddress(stale.address, postEvent: false);
+                _addresses = ScreenAddressIndex.Read(settings);
+                var issue = AssertIssue(ScreenRegistryIssueCode.AmbiguousAddress);
+                StringAssert.Contains(path, issue.Message);
+            }
+            finally
+            {
+                Object.DestroyImmediate(group);
+                Object.DestroyImmediate(settings);
+            }
         }
 
         [Test]

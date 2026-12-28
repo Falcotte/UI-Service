@@ -25,12 +25,39 @@ namespace AngryKoala.UI
                 return null;
             }
 
+            return Read(settings);
+        }
+
+        internal static ScreenAddressIndex Read(AddressableAssetSettings settings)
+        {
+            if (settings == null)
+            {
+                throw new ArgumentNullException(nameof(settings));
+            }
+
             var index = new ScreenAddressIndex();
             var entries = new List<AddressableAssetEntry>();
             settings.GetAllAssets(entries, includeSubObjects: false);
             foreach (var entry in entries)
             {
                 index.Add(entry.address, entry.AssetPath);
+            }
+
+            // GetAllAssets expands folders but omits entries whose GUID no longer resolves.
+            foreach (var group in settings.groups)
+            {
+                if (group == null)
+                {
+                    continue;
+                }
+
+                foreach (var entry in group.entries)
+                {
+                    if (string.IsNullOrEmpty(entry.AssetPath))
+                    {
+                        index.Add(entry.address, string.Empty);
+                    }
+                }
             }
 
             return index;

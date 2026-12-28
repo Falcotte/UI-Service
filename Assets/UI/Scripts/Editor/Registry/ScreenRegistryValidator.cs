@@ -113,7 +113,7 @@ namespace AngryKoala.UI
         private static bool IsPadded(string key) =>
             char.IsWhiteSpace(key[0]) || char.IsWhiteSpace(key[key.Length - 1]);
 
-        public static void GetBlankKeyRows(IReadOnlyList<ScreenRegistration> registrations, List<int> results)
+        internal static void GetBlankKeyRows(IReadOnlyList<ScreenRegistration> registrations, List<int> results)
         {
             if (registrations == null)
             {
@@ -135,23 +135,23 @@ namespace AngryKoala.UI
             }
         }
 
-        public static void GetPaddedKeys(IReadOnlyList<ScreenRegistration> registrations, List<string> results)
+        internal static void GetPaddedKeys(IReadOnlyList<ScreenRegistration> registrations, List<string> results)
         {
             CollectKeys(registrations, results, registration => IsPadded(registration.Key));
         }
 
-        public static void GetDuplicateKeys(IReadOnlyList<ScreenRegistration> registrations, List<string> results)
+        internal static void GetDuplicateKeys(IReadOnlyList<ScreenRegistration> registrations, List<string> results)
         {
             var seenKeys = new HashSet<string>(StringComparer.Ordinal);
             CollectKeys(registrations, results, registration => !seenKeys.Add(registration.Key));
         }
 
-        public static void GetKeysWithBlankAddress(IReadOnlyList<ScreenRegistration> registrations, List<string> results)
+        internal static void GetKeysWithBlankAddress(IReadOnlyList<ScreenRegistration> registrations, List<string> results)
         {
             CollectKeys(registrations, results, registration => string.IsNullOrWhiteSpace(registration.Address));
         }
 
-        public static void GetKeysWithUnknownAddress(IReadOnlyList<ScreenRegistration> registrations,
+        internal static void GetKeysWithUnknownAddress(IReadOnlyList<ScreenRegistration> registrations,
             ISet<string> knownAddresses, List<string> results)
         {
             if (knownAddresses == null)
