@@ -2,6 +2,12 @@
 
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] - 2026-12-28
+
+### Added
+
+- Editor automation can call `ScreenRegistryValidator.Validate(registry)` to get the same row-by-row issues as the Screen Registry inspector. Both check that each address resolves to one prefab with a `UIScreen` on the root or a child. Entries with missing assets count toward duplicate addresses.
+
 ## [1.1.0] - 2026-12-23
 
 ### Added
